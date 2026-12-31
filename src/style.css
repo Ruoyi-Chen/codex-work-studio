@@ -220,6 +220,9 @@ body.closeup #guide{padding:5px 10px;margin:-5px -10px}
 #content .chatEmpty{text-align:center;color:var(--muted);font-size:13px}
 #compose{flex:none;background:#faf5e6;position:relative;padding:11px 15px 9px;border-top:1px solid #ded6c0}
 #latest{position:absolute;right:16px;bottom:100%;margin-bottom:7px;box-shadow:0 2px 7px #14303722}
+#readState{display:flex;align-items:center;gap:8px;font-size:12px;color:#496769;margin-bottom:8px}
+#retryRead{flex:none;padding:3px 9px;border:1px solid #b7cec5;border-radius:6px;background:#edf6ee;color:#096a68}
+#retryRead:hover{background:#d9e9e4}
 #relayState{color:#496769;font-size:12px;margin-bottom:8px}
 #relayState.error{color:#a73531}
 #typing{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:9px;border:1px solid #bbc1c0;border-radius:19px;background:#fff;box-shadow:0 2px 3px #232d3410}

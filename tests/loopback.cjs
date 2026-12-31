@@ -99,13 +99,38 @@ async function run(){
       assert.ok(first.readState?.revision)
       await owner.rpc('thread/readState/update',{threadId:id,operation:{type:'unread'},expectedRevision:first.readState.revision})
     }
+    if(process.env.COLD){
+      owner.child.stdin.end()
+      assert.ok(await until(()=>owner.child.exitCode!==null||!!owner.child.signalCode))
+      const history=path.join(tmp,'thread_history_1.sqlite')
+      assert.ok(fs.existsSync(history))
+      // macOS 可能保留空日志。只在隔离的临时库上模拟最后一个普通 SQLite 写入者退出。
+      const {DatabaseSync}=require('node:sqlite')
+      const db=new DatabaseSync(history)
+      try{
+        assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode,'wal')
+        assert.equal(db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy,0)
+      }finally{db.close()}
+      assert.ok(!fs.existsSync(history+'-wal')&&!fs.existsSync(history+'-shm'),'expected an idle database')
+      console.log('opening history after the final writer closed')
+    }
     fs.writeFileSync(path.join(tmp,'fixture'),id)
-    const child=spawn(path.resolve('dist/Test.app/Contents/MacOS/CodexStudio'),[],{cwd:tmp,env:{...env,STUDIO_LOOPBACK:id},stdio:['ignore','pipe','inherit']})
+    const child=spawn(path.resolve('dist/Test.app/Contents/MacOS/CodexStudio'),['--mini'],{cwd:tmp,env:{...env,STUDIO_LOOPBACK:id,STUDIO_TEST_BACKGROUND:process.env.STUDIO_TEST_BACKGROUND||'0'},stdio:['ignore','pipe','inherit']})
     children.add(child)
-    child.stdout.on('data',d=>console.log(d.toString().slice(0,500)))
+    let status=''
+    child.stdout.on('data',d=>{status+=d.toString();console.log(d.toString().slice(0,500))})
+    if(process.env.COLD){
+      assert.ok(await until(()=>status.includes('initial history ready'),30000),'cold history did not load')
+      owner=client()
+      await owner.init()
+      await owner.rpc('thread/resume',{threadId:id,cwd:tmp,sandbox:'read-only',approvalPolicy:'on-request'})
+      console.log('writer restarted after the history appeared')
+    }
     assert.ok(await until(()=>child.exitCode!==null,42500))
     assert.equal(child.exitCode,0)
-    console.log('WKWebView began blue, showed the actual reply, and changed the lamp to green.')
+    console.log(process.env.STUDIO_TEST_BACKGROUND==='1'
+      ? 'WKWebView showed the full reply without marking the background window as read.'
+      : 'WKWebView began blue, showed the actual reply, and changed the lamp to green.')
   }else if(process.env.SWIFT_RELAY){
     const tool=path.resolve('tests/relay')
     const args=[id,clientId]
@@ -134,7 +159,7 @@ async function run(){
     await owner.rpc('thread/resume',{threadId:id,cwd:tmp,sandbox:'read-only',approvalPolicy:'on-request'})
     console.log('owner resumed')
   }
-  const expected=process.env.RESUME?1:2
+  const expected=(process.env.RESUME||process.env.COLD)?1:2
   if(!await until(()=>completed()===expected,11000)){
     console.log('owner',owner.notifications.slice(-14).map(n=>n.method))
     console.log('queue',JSON.stringify(await owner.rpc('thread/queue/list',{threadId:id})).slice(0,460))

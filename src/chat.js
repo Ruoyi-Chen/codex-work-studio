@@ -144,10 +144,37 @@ export function createChat({send,demo,statuses,lamp,toast,markSeen}){
       }
     }else if(entries.some(m=>m.state==='queued')){
       info(task.status==='working'?'已排队，当前任务可能会先执行完。':'已排队，等待 '+task.nickname+' 接收。')
-    }else if(active.error)info(active.error,true)
-    else if(active.excerpt)info('仅能读取最近一轮。')
+    }else if(active.excerpt&&!active.error)info('仅能读取最近一轮。')
     else info()
     refreshDraft()
+  }
+  function reconnect(data,area){
+    clearTimeout(seenTimer)
+    active.readKey=''
+    active.error=data.error
+    active.failures++
+    if(first&&active.failures===1){
+      const preview=[]
+      if(data.retryable!==false){
+        if(task.request)preview.push(asMessage({role:'user',text:task.request},task.nickname))
+        if(task.detail)preview.push(asMessage({role:'assistant',text:task.detail},task.nickname))
+      }
+      // 工位摘要不加入历史分页，也不能用它把蓝灯改成绿灯。
+      area.replaceChildren(...preview)
+    }
+    if(!first&&active.failures===1&&data.retryable!==false)return
+    $('retryRead').hidden=demo||data.retryable===false
+    $('retryRead').disabled=false
+    const notice=data.retryable===false?data.error:
+      !first?'同步暂时中断，已保留当前消息。':
+      area.childElementCount?'正在重连，暂时显示最近一轮。':'正在重新连接本机 Codex。'
+    installText('readNotice',notice)
+    $('readState').hidden=false
+  }
+  $('retryRead').onclick=()=>{
+    if(demo||!current||paused||!active?.error)return
+    $('retryRead').disabled=true
+    send('conversation',current)
   }
   function history(data){
     if(data.id!==current||!current||!active)return
@@ -155,12 +182,21 @@ export function createChat({send,demo,statuses,lamp,toast,markSeen}){
     if(appendOld&&data.before!==before)return
     const near=cursorAtBottom(),c=content,prevTop=c.scrollTop,prevHeight=c.scrollHeight
     const area=$('messages')
-    if(appendOld)loadingOld=false
-    active.error=data.error||''
-    active.excerpt=!!data.excerpt
-    if(data.error){
+    if(appendOld){
+      loadingOld=false
       $('historyBack').disabled=false
-      info(data.error,true);return
+      installText('historyBack',data.error?'重试加载更早的对话':'查看更早的对话')
+      if(data.error)return
+    }else{
+      if(data.error){reconnect(data,area);return}
+      if(data.excerpt&&!active.excerpt&&bubbles.size){
+        reconnect({error:'暂时无法读取完整记录'},area);return
+      }
+      if(active.excerpt&&!data.excerpt){
+        first=true;bubbles.clear();newest=-Infinity
+      }
+      active.error='';active.failures=0;active.excerpt=!!data.excerpt
+      $('readState').hidden=true
     }
     if(first||appendOld){
       $('historyBack').hidden=!data.more
@@ -226,7 +262,9 @@ export function createChat({send,demo,statuses,lamp,toast,markSeen}){
   function open(t,index){
     if(current===t.id){updateTitle(t,index);return}
     paused=false;current=t.id;progressKey='';first=true;before=0;loadingOld=false;headKey=tailKey='';newest=-Infinity
-    active={pending:[],ack:new Set(),error:'',excerpt:false}
+    active={pending:[],ack:new Set(),error:'',failures:0,excerpt:false}
+    $('readState').hidden=true
+    installText('historyBack','查看更早的对话')
     bubbles=new Map()
     pane.hidden=false
     updateTitle(t,index);showPlan(false);info()
@@ -256,6 +294,12 @@ export function createChat({send,demo,statuses,lamp,toast,markSeen}){
   function pause(){
     if(!current)return null
     paused=true;clearTimeout(seenTimer)
+    // 收起后原生端会丢弃尚未返回的翻页结果。保留游标，回来时允许重新加载。
+    if(loadingOld){
+      loadingOld=false
+      $('historyBack').disabled=false
+      installText('historyBack','查看更早的对话')
+    }
     input.pause()
     const saved={id:current,focus:document.activeElement===field,top:content.scrollTop,bottom:cursorAtBottom(),
       start:field.selectionStart,end:field.selectionEnd,dir:field.selectionDirection,scroll:field.scrollTop}
@@ -293,7 +337,7 @@ export function createChat({send,demo,statuses,lamp,toast,markSeen}){
   $('expandChat').onclick=()=>{const b=cursorAtBottom();enlarge(!pane.classList.contains('large'));refreshDraft();if(b)toBottom()}
   $('historyBack').onclick=()=>{
     if(loadingOld||!current||demo)return
-    loadingOld=true;$('historyBack').disabled=true
+    loadingOld=true;$('historyBack').disabled=true;installText('historyBack','正在加载…')
     send('older',{id:current,cursor:before})
   }
   $('planButton').onclick=()=>{const b=cursorAtBottom();showPlan($('progress').hidden);if(b)toBottom()}

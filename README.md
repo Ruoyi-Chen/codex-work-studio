@@ -2,7 +2,7 @@
 
 把这台 Mac 上最近七天的 Codex 任务变成一间可以走进去的 3D 像素工作室。
 
-[下载 Mac 版](https://github.com/Ruoyi-Chen/codex-work-studio/releases/latest) · [观看 37 秒演示](https://github.com/Ruoyi-Chen/codex-work-studio/releases/download/v1.3.2/studio-tour.mp4) · [使用指南](docs/guide.md) · [数据与隐私](#数据与隐私)
+[下载 Mac 版](https://github.com/Ruoyi-Chen/codex-work-studio/releases/latest) · [观看 37 秒演示](https://github.com/Ruoyi-Chen/codex-work-studio/releases/download/v1.3.3/studio-tour.mp4) · [使用指南](docs/guide.md) · [数据与隐私](#数据与隐私)
 
 [![工作室全景，走廊连接两间工作间和 Pip 的办公室](docs/media/studio.png)](docs/media/studio-tour.mp4)
 

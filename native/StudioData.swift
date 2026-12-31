@@ -1,10 +1,12 @@
 import Foundation
 import SQLite3
+import Darwin
 
-// 只在一个后台串行队列调用。数据库和文件在每次采样结束时关闭。
+// 只在一个后台串行队列调用。实时连接随每次读取释放。
 final class StudioData {
     private typealias Object = [String: Any]
     private let root: URL
+    private let databases=DatabaseReader()
     private var cache: [String: Record] = [:]
     private var revision = 0
     private var lastError = ""
@@ -146,15 +148,18 @@ final class StudioData {
             guard name.hasPrefix(prefix + "_"), name.hasSuffix(".sqlite") else {return false}
             return Int(name.dropFirst(prefix.count + 1).dropLast(7)) != nil
         }
-        guard let name = files.max(by: { $0.localizedStandardCompare($1) == .orderedAscending }) else {return nil}
-        return try ReadStore(url:root.appendingPathComponent(name))
+        guard let name = files.max(by: { $0.localizedStandardCompare($1) == .orderedAscending }) else {
+            databases.discard(prefix)
+            return nil
+        }
+        return try databases.open(root.appendingPathComponent(name),key:prefix)
     }
 
     // 每次只查询已打开工位的一页公开消息，不把全部会话历史塞进桌宠。
     func conversation(id:String,before:Int?) -> [String:Any] {
         var result:Object = ["id":id,"before":before ?? 0,"messages":[Object](),"pending":[Object](),"more":false]
         guard let record=cache[id] else {
-            result["error"]="此会话已不在近 7 天名单里。";return result
+            result["error"]="此会话已不在近 7 天名单里。";result["retryable"]=false;return result
         }
         do {
             if let history=try database("thread_history") {
@@ -483,21 +488,141 @@ final class StudioData {
     }
 }
 
+// macOS 的只读 SQLite 在最后一个写入者退出、WAL 被清理后可能报 SQLITE_CANTOPEN。
+// 只在没有未合并日志时读取静态快照，活动库始终通过 SQLite 读取最新提交。
+private final class DatabaseReader {
+    private enum Failure: Error { case changed, cloneUnavailable }
+    private struct Stamp: Equatable {
+        let path:String
+        let device:dev_t
+        let inode:ino_t
+        let size:off_t
+        let modified:Int
+        let modifiedNanos:Int
+        let changed:Int
+        let changedNanos:Int
+
+        init?(_ url:URL) {
+            let file=url.path
+            var s=stat()
+            guard lstat(file,&s)==0, s.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {return nil}
+            path=file;device=s.st_dev;inode=s.st_ino;size=s.st_size
+            modified=s.st_mtimespec.tv_sec;modifiedNanos=s.st_mtimespec.tv_nsec
+            changed=s.st_ctimespec.tv_sec;changedNanos=s.st_ctimespec.tv_nsec
+            // 只剩 -shm 索引时没有可回放的日志。权限错误不能视为文件不存在。
+            for suffix in ["-wal","-journal"] {
+                guard lstat(file+suffix,&s) != 0, errno==ENOENT else {return nil}
+            }
+        }
+    }
+    private var frozen=[String:(stamp:Stamp,handle:ReadStore)]()
+    func discard(_ key:String) {frozen.removeValue(forKey:key)}
+
+    private func usesWAL(_ url:URL) throws -> Bool {
+        let file=try FileHandle(forReadingFrom:url)
+        defer {try? file.close()}
+        guard let header=try file.read(upToCount:20),header.count==20 else {return false}
+        return header.starts(with:"SQLite format 3\0".utf8) && header[18]==2 && header[19]==2
+    }
+
+    private func clone(_ source:URL) throws -> ReadStore {
+        let fm=FileManager.default
+        let folder=fm.temporaryDirectory.appendingPathComponent("studio-"+UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        defer {try? fm.removeItem(at:folder)}
+        let copy=folder.appendingPathComponent("snapshot.sqlite")
+        // 仅用同卷的写时复制，避免把数 GB 的历史逐字节复制到临时目录。
+        guard clonefile(source.path,copy.path,UInt32(CLONE_NOFOLLOW|CLONE_NOOWNERCOPY))==0 else {
+            throw Failure.cloneUnavailable
+        }
+        let file=try FileHandle(forReadingFrom:copy)
+        defer {try? file.close()}
+        try fm.removeItem(at:copy)
+        return try ReadStore(url:source,snapshot:IdleSnapshot(file.fileDescriptor))
+    }
+
+    private func connect(_ url:URL,key:String) throws -> ReadStore {
+        guard let before=Stamp(url) else {
+            discard(key)
+            return try ReadStore(url:url)
+        }
+        if let saved=frozen[key], saved.stamp==before {return saved.handle}
+        discard(key)
+        guard try usesWAL(url) else {return try ReadStore(url:url)}
+        let db=try clone(url)
+        guard Stamp(url)==before else {throw Failure.changed}
+        frozen[key]=(before,db)
+        return db
+    }
+
+    func open(_ url:URL,key:String) throws -> ReadStore {
+        // 写入者启动或关闭时，日志文件可能在检查与打开之间发生变化。
+        for delay in [0.04,0.12] {
+            do {return try connect(url,key:key)}
+            catch {discard(key);Thread.sleep(forTimeInterval:delay)}
+        }
+        return try connect(url,key:key)
+    }
+}
+
+
+// 系统 SQLite 会拒绝继续访问已经 unlink 的数据库文件。改用匿名克隆的私有映射，
+// 按需读取页面，不在临时目录保留副本。内存映射的生命周期覆盖 SQLite 连接。
+private final class IdleSnapshot {
+    private let bytes:UnsafeMutableRawPointer
+    private let size:Int
+    private static let padding=20
+    private enum Failure:Error {case invalid}
+
+    init(_ fd:Int32) throws {
+        var file=stat()
+        guard fstat(fd,&file)==0, file.st_size>=100, file.st_size<Int.max-Self.padding else {throw Failure.invalid}
+        let n=Int(file.st_size)
+        // sqlite3_deserialize 建议在尾部预留 20 个零字节。只在本次预留的地址范围内覆盖文件页。
+        let capacity=n+Self.padding
+        guard let region=mmap(nil,capacity,PROT_READ,MAP_ANON|MAP_PRIVATE,-1,0),region != MAP_FAILED else {throw Failure.invalid}
+        guard mmap(region,n,PROT_READ|PROT_WRITE,MAP_FIXED|MAP_PRIVATE,fd,0)==region else {
+            munmap(region,capacity);throw Failure.invalid
+        }
+        // SQLite 内存库不支持 WAL。仅调整私有页中的文件格式标记，原文件和克隆均以只读方式打开。
+        let header=region.assumingMemoryBound(to:UInt8.self)
+        guard header[18]==2,header[19]==2 else {munmap(region,capacity);throw Failure.invalid}
+        header[18]=1;header[19]=1
+        guard mprotect(region,capacity,PROT_READ)==0 else {munmap(region,capacity);throw Failure.invalid}
+        bytes=region;size=n
+    }
+    func load(_ db:OpaquePointer) -> Bool {
+        sqlite3_deserialize(db,"main",bytes.assumingMemoryBound(to:UInt8.self),
+                            Int64(size),Int64(size+Self.padding),UInt32(SQLITE_DESERIALIZE_READONLY))==SQLITE_OK
+    }
+    deinit {munmap(bytes,size+Self.padding)}
+}
+
 private final class ReadStore {
+    private let snapshot:IdleSnapshot?
     private let db: OpaquePointer
     private var statements: [String:OpaquePointer] = [:]
     private enum ReadError: Error { case database }
 
-    init(url: URL) throws {
+    init(url: URL,snapshot:IdleSnapshot?=nil) throws {
+        self.snapshot=snapshot
         var pointer: OpaquePointer?
-        guard sqlite3_open_v2(url.path,&pointer,SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX,nil) == SQLITE_OK,
+        let path=snapshot == nil ? url.path : ":memory:"
+        let flags=SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
+        guard sqlite3_open_v2(path,&pointer,flags,nil) == SQLITE_OK,
               let handle = pointer else {
             sqlite3_close(pointer)
             throw ReadError.database
         }
+        sqlite3_busy_timeout(handle, 180)
+        // 打开文件成功并不保证能读 WAL。先在可重试的范围内真正读一页。
+        let begin="PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN DEFERRED; SELECT rootpage FROM sqlite_master LIMIT 1"
+        guard snapshot?.load(handle) ?? (sqlite3_db_readonly(handle,"main")==1),
+              sqlite3_exec(handle,begin,nil,nil,nil)==SQLITE_OK else {
+            sqlite3_close(handle)
+            throw ReadError.database
+        }
         db = handle
-        sqlite3_busy_timeout(handle, 150)
-        sqlite3_exec(handle, "PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN DEFERRED", nil,nil,nil)
     }
 
     deinit {

@@ -11,12 +11,16 @@ func testFixtures() throws {
     let testSuite="studio.test."+UUID().uuidString
     let prefs=UserDefaults(suiteName:testSuite)!
     defer { prefs.removePersistentDomain(forName:testSuite) }
-    let reader = StudioData(preferences:prefs)
-    precondition(reader.snapshot()["error"] != nil)
+    precondition(StudioData().snapshot()["error"] != nil)
+    func clearWALOnClose(_ db:OpaquePointer?) {
+        var persist:Int32=0
+        precondition(sqlite3_file_control(db,"main",SQLITE_FCNTL_PERSIST_WAL,&persist)==SQLITE_OK)
+    }
     func write(_ name: String, _ sql: String) {
         var db:OpaquePointer?
         precondition(sqlite3_open(tmp.appendingPathComponent(name + ".sqlite").path,&db)==SQLITE_OK)
         defer { sqlite3_close(db) }
+        clearWALOnClose(db)
         if sqlite3_exec(db,sql,nil,nil,nil) != SQLITE_OK { fatalError(String(cString: sqlite3_errmsg(db))) }
     }
     write("state_5","""
@@ -65,6 +69,8 @@ func testFixtures() throws {
           ('automation','wake','agentMessage','{"text":"Scheduled result"}',unixepoch('now')*1000,3);
         INSERT INTO thread_turns VALUES ('automation','wake','completed',unixepoch('now'),unixepoch('now'),2);
         """)
+    // 把初次启动放在样例写入后，避免跨秒时把旧回复判成刚刚完成。
+    let reader = StudioData(preferences:prefs)
     let first = reader.snapshot()
     let entries = first["threads"] as! [Row]
     let samples = Dictionary(uniqueKeysWithValues: entries.map { ($0["id"] as! String, $0) })
@@ -144,6 +150,62 @@ func testFixtures() throws {
     let prior=earlier["messages"] as! [Row]
     precondition(prior.count==24 && earlier["more"] as? Bool == false)
     precondition((prior.last?["number"] as! Int)+1 == messages.first?["number"] as! Int)
+    // 最后一个写入者退出时 WAL 会被删除。只读访问不能在原目录重建它。
+    let stores=["state_5","thread_history_1","queue_1"]
+    func url(_ store:String) -> URL {tmp.appendingPathComponent(store+".sqlite")}
+    func files() throws -> [String:Data] {
+        let names=try fm.contentsOfDirectory(atPath:tmp.path)
+        precondition(Set(names)==Set(stores.map{$0+".sqlite"}),names.joined(separator:", "))
+        return try Dictionary(uniqueKeysWithValues:names.map{($0,try Data(contentsOf:tmp.appendingPathComponent($0)))})
+    }
+    write("state_5","PRAGMA journal_mode=WAL; UPDATE threads SET name='WAL example' WHERE id='finished';")
+    write("thread_history_1","PRAGMA journal_mode=WAL; UPDATE thread_items SET created_at_ms=created_at_ms+1;")
+    write("queue_1","""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE queued_items(thread_id,created_at_ms,payload_json,id,queue_order);
+        INSERT INTO queued_items VALUES ('finished',unixepoch('now')*1000,'{"UserInput":{"content":[{"type":"text","text":"queued example"}]}}','p1',1);
+        """)
+    let original=try files()
+    func checkLatest(_ store:StudioData,_ number:Int) {
+        precondition(store.snapshot()["error"]==nil)
+        let recent=store.conversation(id:"finished",before:nil)
+        precondition(recent["error"]==nil && recent["more"] as? Bool==true)
+        let rows=recent["messages"] as! [Row]
+        precondition(rows.count==24 && rows.last?["number"] as? Int==number)
+        precondition((recent["pending"] as? [Row])?.first?["text"] as? String=="queued example")
+        let previous=store.conversation(id:"finished",before:recent["cursor"] as? Int)
+        precondition((previous["messages"] as? [Row])?.count==24)
+    }
+    checkLatest(reader,49)
+    checkLatest(StudioData(),49)
+    let afterRead=try files()
+    precondition(original==afterRead)
+    let orphan=URL(fileURLWithPath:url("thread_history_1").path+"-shm")
+    try Data().write(to:orphan,options:.withoutOverwriting)
+    checkLatest(StudioData(),49)
+    let orphanBytes=try Data(contentsOf:orphan)
+    precondition(orphanBytes.isEmpty)
+    try fm.removeItem(at:orphan)
+    func reply(_ n:Int)->String {
+        "INSERT INTO thread_items VALUES ('finished','next','agentMessage','{\"text\":\"example \(n)\"}',unixepoch('now')*1000,\(n));"
+    }
+    var writer:OpaquePointer?
+    let main=url("thread_history_1")
+    precondition(sqlite3_open(main.path,&writer)==SQLITE_OK)
+    clearWALOnClose(writer)
+    precondition(sqlite3_exec(writer,"PRAGMA wal_autocheckpoint=0;"+reply(50),nil,nil,nil)==SQLITE_OK)
+    precondition(fm.fileExists(atPath:main.path+"-wal"))
+    let unchangedMain=try Data(contentsOf:main)
+    precondition(unchangedMain==original[main.lastPathComponent])
+    checkLatest(reader,50)
+    precondition(sqlite3_close(writer)==SQLITE_OK)
+    precondition(!fm.fileExists(atPath:main.path+"-wal"))
+    checkLatest(reader,50)
+    // 在两次采样的间隔里完成写入并退出，不能沿用旧的快照。
+    write("thread_history_1",reply(51))
+    checkLatest(reader,51)
+    _ = try files()
+    print("Read-only WAL checks passed across cold start, live writes, checkpoint and offline updates")
     write("state_5","UPDATE threads SET archived=1;")
     let empty = reader.snapshot()
     precondition((empty["threads"] as! [Row]).isEmpty && empty["revision"] as! Int > after["revision"] as! Int)

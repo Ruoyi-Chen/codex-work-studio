@@ -62,6 +62,10 @@ open -n "/Applications/Codex Work Studio.app" --args --demo
 
 工作室从 ~/.codex 或 CODEX_HOME 只读查询 state、thread_history 和 queue 数据库。旧版 sessions 文件只读末尾，可能只有最近一轮摘要。仅显示可读取的公开文本，不展示内部推理和工具输出。常见口令格式会被遮盖，屏幕共享时仍请留意隐私。名单、姓名、工位、已读记录和桌宠形象保存在本机偏好里。
 
+Codex 空闲时可能会清理数据库的临时日志。工作室在同一 APFS 卷上创建写时复制快照，打开后立即移除临时文件名，通过私有内存映射只读查询。检测到新日志或原库变化时，工作室会停用旧快照。若 `CODEX_HOME` 在其他卷上或文件系统不支持快照，可能需要重新打开原会话才能恢复同步。
+
+读取暂时中断时，已打开的面板会保留消息和草稿。首次打开时，若工位有缓存摘要，会先显示最近一轮。工作室每 3 秒自动刷新，也可点「重试」立即读取。重试不会发送草稿。只有真正显示了对应回复，工作室才会把蓝灯改为绿灯。
+
 点击发送时，工作室通过本地管道调用 Codex app-server 的 thread/queue/add，后续由原会话按其配置处理。工作室不读取登录凭据文件，不直接调用外部模型，不改写会话数据库。Markdown 禁用内嵌 HTML，远程图片默认不加载。网页链接在系统浏览器中打开，本地文件链接在 Finder 中定位。
 
 ## 源码构建
@@ -77,15 +81,17 @@ open -n "/Applications/Codex Work Studio.app" --args --demo
 
 | 命令 | 检查内容 |
 | --- | --- |
-| npm test | 人物一致性、动作、寻路、名单、模拟数据库回执和跨重启已读记录 |
+| npm test | 人物一致性、动作、寻路、名单、只读数据库切换、模拟回执和跨重启已读记录 |
 | npm run test:ui | 构建后用本机 Google Chrome 验证房门、工位、桌宠、蓝绿灯、聊天、听写模拟和附件 |
 | npm run test:relay | 用本机 Codex 命令、临时目录和本地模拟回复验证空闲、忙碌、会话恢复和附件 |
 | npm run test:focus | 用示例数据验证窗口切换、输入法、自动收起和桌宠翻页 |
-| npm run test:mac | 在单独的测试应用里检验未读变已读、输入框发送和同一临时会话回传 |
+| npm run test:mac | 在临时会话中验证 Codex 运行和关闭两种情况下的历史读取、已读灯、发送与回复 |
 | npm run demo | 从本地构建的应用打开演示模式 |
 | npm run package | 在 dist 生成独立的应用压缩包和 SHA-256 校验文件 |
 | npm run media | 从示例数据重新生成截图、演示视频和动图 |
 | npm run preview:pip | 将 Pip 角色预览和紫色员工对照图写到 tests 目录 |
 | npm run preview:video | 用 Chrome 和 FFmpeg 将示例任务操作渲染到 tests/new-demo.mp4 |
+
+前台运行 `npm run test:mac` 时，请让测试窗口保持焦点，以验证蓝灯转绿。`STUDIO_TEST_BACKGROUND=1 npm run test:mac` 会在后台验证读取和回传，并检查未读灯保持蓝色。
 
 直接用浏览器打开编译后的前端只会显示标注为演示的虚构数据。正式应用不包含原生测试脚本。转发测试要求 PATH 中能找到 codex，临时会话只向本机模拟接口发出模型请求。听写自动测试模拟权限和转写事件，不会打开麦克风。

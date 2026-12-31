@@ -70,7 +70,7 @@ enum StudioRelay {
                     buffer.append(part)
                 }
             }
-            let app:Object=["name":"voxel_codex_studio","title":"Codex 工作室","version":"1.3.2"]
+            let app:Object=["name":"voxel_codex_studio","title":"Codex 工作室","version":"1.3.3"]
             let caps:Object=["experimentalApi":true,"requestAttestation":false]
             try write(["method":"initialize","id":1,"params":["clientInfo":app,"capabilities":caps]])
             _ = try receive(1)

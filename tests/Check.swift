@@ -24,6 +24,13 @@ extension Studio {
            (home as NSString).lastPathComponent.hasPrefix("temp-home-"),
            let marker=try? String(contentsOfFile:home+"/fixture",encoding:.utf8),marker==fixture {
             prefs=[fixture:"in"]
+            let background=env["STUDIO_TEST_BACKGROUND"]=="1"
+            if background {
+                // 仅测试应用在后台保留不可交互的面板，验证未获得焦点时不会写入已读记录。
+                previousLaunch=false
+                window.ignoresMouseEvents=true
+                window.alphaValue=0
+            }
             let code="""
             (async () => {
               const wait=ms=>new Promise(r=>setTimeout(r,ms))
@@ -34,21 +41,33 @@ extension Studio {
               await check(()=>document.querySelector('.tag [data-signal=unread]')!==null)
               document.querySelector(".tag").click()
               await check(()=>document.querySelector("#messages table")!==null)
-              await check(()=>document.querySelector('#badge [data-signal=done]')!==null&&document.querySelector('.tag [data-signal=done]')!==null)
+              const background=\(background ? "true":"false")
+              if(background){
+                await wait(800)
+                if(!document.querySelector('#badge [data-signal=unread]')||!document.querySelector('.tag [data-signal=unread]'))throw new Error('background marked as read')
+              }else{
+                await check(()=>document.querySelector('#badge [data-signal=done]')!==null&&document.querySelector('.tag [data-signal=done]')!==null)
+              }
               if(!id('badge').textContent.includes('已完成')) throw new Error('wrong completion label')
+              if(!id("readState").hidden || !(Number(document.querySelector("#messages .bot").dataset.num)>=0)) throw new Error("incomplete history")
+              window.checkInitialRead=true
               const box=id("draft")
               box.value="工作室测试 · 来自 WKWebView"
               box.dispatchEvent(new Event("input"))
               id("sendChat").click()
               await check(()=>document.querySelectorAll("#messages table").length===2)
-              await check(()=>document.querySelector('#badge [data-signal=done]')!==null)
+              if(!background)await check(()=>document.querySelector('#badge [data-signal=done]')!==null)
               return [document.querySelectorAll("#messages article").length,document.querySelectorAll("#messages .delivery").length,document.querySelectorAll("#outbox article").length].join(",")
             })()
             """
+            var reported=false
             func poll() {
-                self.web.evaluateJavaScript("window.checkResult || ''") { result, error in
+                self.web.evaluateJavaScript("window.checkResult || (window.checkInitialRead?'ready':'')") { result, error in
                     if let error=error {print(error);exit(2)}
-                    if let payload=result as? String, !payload.isEmpty {
+                    if result as? String=="ready" {
+                        if !reported {print("initial history ready");fflush(stdout);reported=true}
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { poll() }
+                    } else if let payload=result as? String, !payload.isEmpty {
                         print("native UI loopback", payload)
                         fflush(stdout)
                         if payload=="4,1,0" { NSApp.terminate(nil) }
@@ -57,6 +76,13 @@ extension Studio {
                 }
             }
             DispatchQueue.main.asyncAfter(deadline:.now()+1.8) {
+                if background {
+                    self.present(false)
+                    self.window.level = .floating
+                    self.window.orderFrontRegardless()
+                    self.web.evaluateJavaScript("window.studio.mini(false)")
+                    guard !self.window.isKeyWindow && !NSApp.isActive else {exit(7)}
+                } else if self.initialMini {self.expand()}
                 self.web.evaluateJavaScript("window.checkTask="+code+".then(x=>window.checkResult=x,e=>window.checkResult=String(e));true") { _, error in
                     if let error=error {print(error);exit(2)}
                     poll()
