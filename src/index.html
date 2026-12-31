@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none'; base-uri 'none'; object-src 'none'">
+<title>Codex 工作室</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="world">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div id="shade"></div>
+</div>
+<canvas id="scene" tabindex="-1" aria-label="三维工作室，可点门串门，点工位查看任务，拖动平移，滚轮缩放"></canvas>
+<div id="hud">
+  <div id="doors"></div>
+  <div id="tags"></div>
+  <div id="roaming"></div>
+  <header>
+    <div id="brand">
+      <span data-sprite="logo"></span>
+      <div><h1>Codex 工作室</h1><div id="connection"><b id="online"></b><span id="synced">正在连接本机…</span></div></div>
+    </div>
+    <div id="filters" class="plate"></div>
+    <div class="controls">
+      <button class="btn" id="roster" title="管理近 7 天的员工名单 (⌘ F)" aria-label="管理员工名单"><span data-sprite="team"></span><span class="wide">员工名单</span></button>
+      <button class="btn gold" id="shrink" title="收回桌宠 (⌘ M)" aria-label="收回桌宠"><span data-sprite="mini"></span>收起</button>
+    </div>
+  </header>
+  <footer>
+    <div id="guide"><button class="btn" id="me" title="查看我的形象"><span data-sprite="pip"></span>老板 Pip</button><span id="tips">点门串门，点工位查看任务</span></div>
+    <div class="plate" id="zoom">
+      <button id="returnPip" title="走回我的办公室"><span data-sprite="home"></span>回办公室</button>
+      <button id="out" title="缩小" aria-label="缩小"><span data-sprite="minus"></span></button>
+      <button id="home" title="复位视角 (0)" aria-label="复位视角"><span data-sprite="overview"></span>全景</button>
+      <button id="in" title="放大" aria-label="放大"><span data-sprite="plus"></span></button>
+    </div>
+  </footer>
+  <div id="notice" class="plate" hidden></div>
+  <aside id="panel" class="plate" hidden aria-label="与 Codex 对话">
+    <div class="sheetTop">
+      <div id="badge"></div>
+      <div class="panelTools">
+        <button id="jump" title="在 Codex 打开原会话">原会话<span data-sprite="jump"></span></button>
+        <button id="expandChat" title="放大对话" aria-label="放大对话" aria-pressed="false"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M1 1h6v2H3v4H1zm8 0h6v6h-2V3H9zM1 9h2v4h4v2H1zm12 0h2v6H9v-2h4z"/></svg></button>
+        <button id="back" title="返回办公室 (Esc)" aria-label="关闭"><span data-sprite="x"></span></button>
+      </div>
+    </div>
+    <div id="taskHead">
+      <h2 id="subject"></h2>
+      <button id="planButton" aria-expanded="false" title="展开任务进度">进度 ▾</button>
+    </div>
+    <div id="progress" hidden></div>
+    <div id="content" class="sheetBody" tabindex="0" role="log" aria-label="会话消息">
+      <button id="historyBack" hidden>查看更早的对话</button>
+      <div id="messages"></div>
+      <div id="outbox"></div>
+    </div>
+    <div id="compose">
+      <button id="latest" hidden>↓ 最新消息</button>
+      <div id="relayState" role="status" hidden></div>
+      <div id="inputNotice" hidden role="status"></div>
+      <div id="typing">
+        <div id="attached" hidden></div>
+        <textarea id="draft" rows="1" maxlength="16000" aria-label="发送消息" placeholder="继续对话…" spellcheck="false"></textarea>
+        <div id="inputTools">
+          <button id="addFile" aria-label="添加图片和文件" title="添加图片，或引用本机文件和文件夹">
+            <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
+          </button>
+          <button id="currentModel" title="在原会话中调整模型和推理强度">跟随原会话</button>
+          <span class="grow"></span>
+          <select id="voiceLang" aria-label="听写语言" title="听写语言"><option value="zh-CN">中</option><option value="en-US">EN</option></select>
+          <button id="mic" aria-label="语音输入" title="语音输入 · 本机听写">
+            <svg viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11v.5a7 7 0 0 0 14 0V11M12 19v3"/></svg>
+          </button>
+          <button id="sendChat" disabled aria-label="发送" title="发送到当前会话 (Enter)">
+            <svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+          </button>
+        </div>
+        <div id="listening" hidden>
+          <button id="cancelVoice" title="取消听写 (Esc)" aria-label="取消听写">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg>
+          </button>
+          <span id="voiceText" role="status"></span><span id="wave" aria-hidden="true"></span><span id="duration">0:00</span>
+          <button id="confirmVoice" title="结束听写，保留文字" aria-label="结束听写">
+            <svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="composeFoot">
+        <button id="remove" title="只从工作室开除，保留原会话和执行中的任务">开除员工</button>
+        <small id="draftHint">Enter 发送 · Shift + Enter 换行</small>
+      </div>
+    </div>
+  </aside>
+  <div id="overlay" hidden>
+    <section class="plate" id="manage" role="dialog" aria-modal="true" aria-label="近七天员工名单">
+      <div class="sheetTop"><h2><span data-sprite="team"></span>员工名单</h2><button id="leave" aria-label="关闭" title="关闭 (Esc)"><span data-sprite="x"></span></button></div>
+      <div id="choice">
+        <p>只看近 7 天的会话。自动安排有执行记录的任务，过滤随口问答。调整名单不会修改 Codex 会话。</p>
+        <div class="search"><span data-sprite="search"></span><input type="search" id="query" placeholder="搜索员工、会话或任务" autocomplete="off" spellcheck="false"></div>
+        <div id="tabs"><button data-tab="in">已入驻</button><button data-tab="out">未入驻</button><button data-tab="fired">已开除</button></div>
+      </div>
+      <form id="renameBox" hidden>
+        <label for="renameInput" id="renameTask"></label>
+        <input id="renameInput" maxlength="12" autocomplete="off" spellcheck="false" aria-describedby="renameError">
+        <button type="submit" class="btn gold">保存</button>
+        <button type="button" id="cancelRename">取消</button>
+        <small id="renameError" role="alert"></small>
+      </form>
+      <div id="list" class="sheetBody"></div>
+      <div class="sheetFoot"><small>恢复自动安排会保留开除记录。</small><button class="btn" id="auto">恢复自动安排</button></div>
+    </section>
+  </div>
+  <div id="profile" hidden>
+    <section class="plate" id="character" role="dialog" aria-modal="true" aria-label="老板 Pip 的形象">
+      <div class="sheetTop"><h2>我的形象</h2><button id="profileClose" aria-label="关闭形象" title="关闭 (Esc)"><span data-sprite="x"></span></button></div>
+      <div id="podium">
+        <div class="pixelStar s1"></div><div class="pixelStar s2"></div><div class="pixelStar s3"></div>
+        <canvas id="figure" aria-label="拖动旋转 Pip 的三维模型" tabindex="0"></canvas>
+      </div>
+      <h3>老板 Pip</h3><div class="jobTitle">工作室主管</div>
+      <div id="poses"><button data-pose="0">正面</button><button data-pose="1">侧面</button><button data-pose="2">开心</button></div>
+      <div id="myPet"><span>收起后显示</span><button id="miniPortrait" aria-pressed="false" title="切换桌宠形象"><span>单人 Pip</span><span>员工列表</span></button></div>
+    </section>
+  </div>
+  <div id="toast" role="status" hidden></div>
+</div>
+<div id="pet" role="group" aria-label="工作室桌宠">
+  <div id="petRows"></div>
+  <div id="petFoot">
+    <button id="petHome" aria-label="进入工作室"><span data-sprite="pip"></span><b>工作室</b></button>
+    <span id="counts"></span>
+    <div id="petPages">
+      <button id="petPrev" title="上一页" aria-label="上一页"><span data-sprite="left"></span></button>
+      <span id="petPage"></span>
+      <button id="petNext" title="下一页" aria-label="下一页"><span data-sprite="right"></span></button>
+    </div>
+  </div>
+</div>
+<div id="fatal" hidden>工作室暂时无法启动。<button class="btn" id="retry">重试</button></div>
+<script src="app.js"></script>
+</body></html>
