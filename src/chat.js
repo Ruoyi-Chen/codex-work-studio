@@ -57,7 +57,7 @@ export function createChat({send,demo,statuses,lamp,toast,markSeen}){
   let seenTimer,paused=false
   function latestVisible(){
     if(first||paused||!current||pane.hidden||document.hidden||document.body.classList.contains('mini')||
-       !$('overlay').hidden||!$('profile').hidden||active?.error||lampKey(task)!=='unread'||
+       !$('overlay').hidden||!$('boardCover').hidden||!$('profile').hidden||active?.error||lampKey(task)!=='unread'||
        !task.readKey||task.readKey!==active?.readKey||!cursorAtBottom())return false
     const message=bubbles.get(task.replyNumber)?.element
     if(!message?.isConnected||!message.classList.contains('bot'))return false
@@ -347,7 +347,7 @@ export function createChat({send,demo,statuses,lamp,toast,markSeen}){
   window.addEventListener('focus',checkSeen)
   new ResizeObserver(checkSeen).observe(content)
   const cover=new MutationObserver(checkSeen)
-  for(const id of ['overlay','profile'])cover.observe($(id),{attributes:true,attributeFilter:['hidden']})
+  for(const id of ['overlay','boardCover','profile'])cover.observe($(id),{attributes:true,attributeFilter:['hidden']})
   content.addEventListener('click',e=>{
     const link=e.target.closest('a')
     if(!link)return

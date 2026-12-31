@@ -2,6 +2,7 @@ import * as T from 'three'
 import {person} from './people.js'
 import {deskAction} from './actions.js'
 import {builders,shadow,statuses,lampKey,lampLabel} from './station.js'
+import {brief} from './brief.js'
 
 const $=id=>document.getElementById(id)
 const text=(tag,name,s='')=>{
@@ -23,7 +24,8 @@ export function petList({stage,send,launch,age,lamp}){
     const staff=groups[index]
     const solo=stage.asPip
     const n=solo?0:Math.max(1,staff.length)
-    const signature=[n,index,groups.length,issue,ready,...staff.map(t=>[t.id,t.nickname,t.title,lampKey(t),t.avatar,t.steps?.length,t.steps?.filter(s=>s.status==='completed').length,age(t.updated),t.id===pinned].join('/'))].join('|')
+    const cards=staff.map(t=>({t,...(t.brief||brief(t))}))
+    const signature=JSON.stringify([n,index,groups.length,issue,ready,...cards.map(({t,title,now,need})=>[t.id,t.nickname,t.roomName,title,now,need,lampKey(t),t.avatar,t.steps?.length,t.steps?.filter(s=>s.status==='completed').length,age(t.updated),t.id===pinned])])
     if(layout===signature)return
     layout=signature
     if(!solo)stage.team(staff)
@@ -39,26 +41,33 @@ export function petList({stage,send,launch,age,lamp}){
       e.onclick=()=>launch('office')
       rows.append(e)
     }
-    if(!solo)for(const t of staff){
+    if(!solo)for(const {t,title,now,need} of cards){
       const key=lampKey(t),status=statuses[key]
-      const name=t.title.replace(/^\s*(请你|请|麻烦你|帮我)?\s*(帮我|给我)?\s*/,'')||t.title
       const row=text('button','petRow '+key)
       row.dataset.id=t.id
-      row.title=t.nickname+' · '+t.title+' · '+lampLabel(key)
+      const meta=[t.nickname,t.roomName,lampLabel(key)].filter(Boolean).join(' · ')
+      row.title=[meta,title,need,now!==title&&now].filter(Boolean).join('\n')
       row.setAttribute('aria-label',row.title)
       const tag=text('span','petTag')
       const state=text('span','petStatus')
       const steps=t.steps||[],done=steps.filter(s=>s.status==='completed').length
       const caption=t.id===pinned?'继续对话':steps.length&&t.status==='working'?done+' / '+steps.length:
         t.status==='done'?age(t.updated).replace(/ /g,''):t.status==='help'?'查看':''
-      state.append(text('strong','petName',t.nickname),lamp(key),text('b','',status.text))
+      state.append(text('strong','petName',t.nickname))
+      if(t.roomName)state.append(text('span','petRoom',t.roomName))
+      state.append(lamp(key),text('b','',status.text))
       if(caption)state.append(text('span',t.id===pinned?'continuing':'',caption))
       else if(t.status==='working'){
         const running=text('i','petDots')
         running.append(...[1,2,3].map(()=>text('i','')))
         state.append(running)
       }
-      tag.append(state,text('span','petTitle',name))
+      tag.append(state,text('span','petTitle',title))
+      const summary=need||now
+      if(summary&&summary!==title){
+        tag.classList.add('withBrief')
+        tag.append(text('span','petBrief',summary))
+      }
       row.append(tag)
       row.onclick=()=>launch(t.id)
       rows.append(row)

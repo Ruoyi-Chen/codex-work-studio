@@ -7,7 +7,7 @@
 <title>Codex 工作室</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="loading">
 <div id="world">
   <canvas id="sky" aria-hidden="true"></canvas>
   <div id="shade"></div>
@@ -24,12 +24,26 @@
     </div>
     <div id="filters" class="plate"></div>
     <div class="controls">
+      <button class="btn" id="boardButton" title="查看任务与分配工作间 (⌘ B)" aria-label="任务看板"><span data-sprite="board"></span>任务看板<b id="helpCount" hidden></b></button>
       <button class="btn" id="roster" title="管理近 7 天的员工名单 (⌘ F)" aria-label="管理员工名单"><span data-sprite="team"></span><span class="wide">员工名单</span></button>
       <button class="btn gold" id="shrink" title="收回桌宠 (⌘ M)" aria-label="收回桌宠"><span data-sprite="mini"></span>收起</button>
     </div>
   </header>
+  <nav id="roomNav" class="plate" aria-label="直达工作间" hidden>
+    <div>工作间<button id="organize">管理</button></div>
+    <div id="roomLinks"></div>
+  </nav>
+  <div id="peek" class="plate" hidden></div>
   <footer>
     <div id="guide"><button class="btn" id="me" title="查看我的形象"><span data-sprite="pip"></span>老板 Pip</button><span id="tips">点门串门，点工位查看任务</span></div>
+    <div id="soundBox">
+      <button class="btn" id="audioMenu" aria-label="音效设置" aria-expanded="false" title="音效设置"><span id="speaker"></span><span>音效</span></button>
+      <div class="plate" id="audioPopup" hidden>
+        <div><strong>音效</strong><button id="audioToggle" role="switch" aria-checked="true">已开启</button></div>
+        <label>音量<input type="range" id="gain" min="0" max="100" aria-label="音效音量"><output id="level" for="gain"></output></label>
+        <div><button id="playDone">试听完成</button><button id="playHelp">试听待协助</button></div>
+      </div>
+    </div>
     <div class="plate" id="zoom">
       <button id="returnPip" title="走回我的办公室"><span data-sprite="home"></span>回办公室</button>
       <button id="out" title="缩小" aria-label="缩小"><span data-sprite="minus"></span></button>
@@ -95,6 +109,41 @@
       </div>
     </div>
   </aside>
+  <div id="boardCover" hidden>
+    <section class="plate" id="board" role="dialog" aria-modal="true" aria-label="任务看板">
+      <div class="sheetTop">
+        <h2><span data-sprite="board"></span>任务看板</h2>
+        <button id="closeBoard" aria-label="关闭任务看板" title="关闭 (Esc)"><span data-sprite="x"></span></button>
+      </div>
+      <div class="boardBody">
+        <aside>
+          <h3>工作分类</h3>
+          <div id="categories"></div>
+          <button id="addGroup"><span data-sprite="plus"></span>新建分类</button>
+          <small>按标题、项目和任务关键词自动分房，每间最多 6 人。手动分配优先。</small>
+        </aside>
+        <div class="boardMain">
+          <div id="categoryHeading">
+            <h3 id="categoryName">全部任务</h3>
+            <button id="editGroup">编辑分类</button>
+            <div class="search"><span data-sprite="search"></span><input type="search" id="findJob" placeholder="搜索任务、进度或问题" aria-label="搜索任务" autocomplete="off" spellcheck="false"></div>
+          </div>
+          <div id="statusTabs"></div>
+          <div id="jobs" class="sheetBody"></div>
+        </div>
+      </div>
+      <div id="groupEditor" hidden>
+        <form class="plate" id="groupForm">
+          <h2 id="editTitle">新建分类</h2>
+          <label>分类名<input id="groupName" maxlength="12" autocomplete="off" placeholder="例如，视觉设计"></label>
+          <label>匹配关键词<input id="keywords" maxlength="480" autocomplete="off" placeholder="海报、图标、插画"></label>
+          <p>用顿号或逗号分开。留空时可以手动分配。未匹配的任务会放进默认分类。</p>
+          <small id="groupError" role="alert"></small>
+          <div><button type="button" id="deleteGroup">删除分类</button><span class="grow"></span><button type="button" id="cancelGroup">取消</button><button class="btn gold" type="submit">保存</button></div>
+        </form>
+      </div>
+    </section>
+  </div>
   <div id="overlay" hidden>
     <section class="plate" id="manage" role="dialog" aria-modal="true" aria-label="近七天员工名单">
       <div class="sheetTop"><h2><span data-sprite="team"></span>员工名单</h2><button id="leave" aria-label="关闭" title="关闭 (Esc)"><span data-sprite="x"></span></button></div>

@@ -16,7 +16,7 @@ const {rear,front,entrance}=dimensions
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
 const hitBox=(x,y,z,w,h,d)=>new T.Box3(vec(x-w/2,y-h/2,z-d/2),vec(x+w/2,y+h/2,z+d/2))
 const $=id=>document.getElementById(id)
-const nameOf=i=>i===SUITE?'Pip 的办公室':i===HALL?'走廊':(i+1)+' 号工作间'
+const roomPoint=r=>r.nav.onFloor(r.i===SUITE?{x:0,z:rear+4.9}:r.i===HALL?{x:0,z:rear-1.07}:{x:r.cx-r.side*5.73,z:r.cz+.67})
 
 export class Stage{
   constructor(canvas,labels,onSelect,onGround,onArrive,onRoom) {
@@ -40,7 +40,7 @@ export class Stage{
     this.boss=pip();this.office.add(this.boss.root)
     this.shadow=shadow(this.office,0,.126,0,1.95,1.47,.4)
     this.marker=indicator(this.office)
-    this.suite.doorButton=this.doorButton(SUITE)
+    this.suite.doorButton=this.doorButton(SUITE,'Pip 的办公室')
     this.suite.box=hitBox(0,2.01,rear,3.62,4.26,.81)
     this.width=0;this.height=0;this.px=25
     this.paintPlan(0)
@@ -100,11 +100,11 @@ export class Stage{
     })
     this.raf()
   }
-  doorButton(i){
+  doorButton(i,name){
     const el=document.createElement('button')
     el.className='doorSign'+(i===SUITE?' suiteSign':i%2?' lilacSign':'')
-    el.dataset.room=i;el.title='走进'+nameOf(i)
-    const title=document.createElement('span');title.textContent=nameOf(i)
+    el.dataset.room=i;el.title='走进'+name
+    const title=document.createElement('span');title.textContent=name
     el.append(icon(i===SUITE?'pip':'door'),title)
     el.onclick=()=>this.useDoor(i)
     $('doors').append(el)
@@ -116,18 +116,22 @@ export class Stage{
       this.onRoom(HALL,this.floor.zone(i).outside)
     }else this.onRoom(i)
   }
-  paintPlan(n){
-    if(this.floor?.seats.length===n)return
-    const floor=this.floor=layout(n)
-    this.corridor?.dispose()
-    this.corridor=corridor(floor.low);this.office.add(this.corridor.root)
+  paintPlan(n,groups){
+    const signature=JSON.stringify([n,groups?.map(({key,name,n})=>[key,name,n])])
+    if(this.layoutKey===signature)return false
+    this.layoutKey=signature
+    const old=this.floor,floor=this.floor=layout(n,groups)
+    if(old?.low!==floor.low){
+      this.corridor?.dispose()
+      this.corridor=corridor(floor.low);this.office.add(this.corridor.root)
+    }
     for(const room of floor.rooms){
       const {i,side,cx,cz,door}=room
       if(!this.rooms[i]){
         const model=makeRoom(side)
         model.root.position.set(cx,0,cz)
         this.office.add(model.root)
-        model.doorButton=this.doorButton(i)
+        model.doorButton=this.doorButton(i,room.name)
         model.box=hitBox(door.x+side*.14,2.09,door.z,1.66,4.18,3.05)
         this.rooms.push(model)
       }
@@ -135,6 +139,12 @@ export class Stage{
     this.rooms.forEach((room,i)=>{
       room.root.visible=i<floor.rooms.length
       room.doorButton.hidden=!room.root.visible
+      if(room.root.visible){
+        const {key,name}=floor.rooms[i],button=room.doorButton
+        button.dataset.roomKey=key
+        button.title='走进'+name
+        button.lastElementChild.textContent=name
+      }
     })
     floor.seats.forEach(({i,x,z,room})=>{
       let s=this.seats[i]
@@ -149,11 +159,7 @@ export class Stage{
       s.boxes=[hitBox(x,1.28,z+1.26,4.46,2.54,1.9),hitBox(x-.39,1.36,z,1.72,2.78,1.32)]
       s.life=null
     })
-    if(this.roomFocus>=floor.rooms.length)this.roomFocus=null
-    if(this.entry>1.3&&!floor.locate(this.boss.root.position)){
-      this.boss.root.position.set(0,0,rear+1.4)
-      this.walk=[];this.pending=null
-    }
+    return true
   }
   hit(x,y){
     this.cast.setFromCamera({x:x/this.width*2-1,y:1-y/this.height*2},this.cam)
@@ -184,10 +190,63 @@ export class Stage{
     this.suite.update(0,0)
   }
   setMini(){this.mini=true;this.width=0;this.renderer.shadowMap.enabled=false}
-  resume(){this.mini=false;this.width=0;this.last=0;this.hover=-1}
-  setData(list,top){
-    const n=this.floor.seats.length
-    this.paintPlan(list.length)
+  resume(){this.mini=false;this.width=0;this.last=0;this.hover=-1;this.overDoor=null}
+  // 用门牌的稳定标识和房内坐标记录位置。改名、排序或换到另一侧后仍能找回原房间。
+  snapshot(){
+    const p=this.boss.root.position,r=this.floor.locate(p)||this.floor.suite
+    return {v:1,room:r.key,x:p.x-r.cx,z:p.z-r.cz,angle:this.angle,
+      view:this.floor.zone(this.roomFocus)?.key??null,close:this.focus>=0,
+      scale:this.scale,pan:this.panned.toArray()}
+  }
+  place(p,angle=.168){
+    this.reset()
+    this.entry=Math.max(this.entry,3)
+    this.boss.root.position.set(p.x,0,p.z)
+    this.boss.root.rotation.y=this.angle=angle
+    this.arrivedAt=this.clock
+    this.hover=-1;this.overDoor=null
+    this.snapCamera=true;this.reframe=true
+  }
+  restore(saved,focusIndex=-1){
+    if(saved?.v!==1||!Array.isArray(saved.pan)||saved.pan.length!==3||
+      ![saved.x,saved.z,saved.angle,saved.scale,...saved.pan].every(Number.isFinite))return false
+    const seat=this.floor.seats[focusIndex],room=this.floor.byKey(saved.room)
+    const view=this.floor.byKey(saved.view)||(saved.close?room:null)
+    const p=seat?seat.visit:view&&room!==view?roomPoint(view):
+      room?room.nav.onFloor({x:room.cx+saved.x,z:room.cz+saved.z}):roomPoint(this.floor.suite)
+    this.place(p,seat?-.46:saved.angle)
+    if(seat)this.focus=seat.i
+    else if(view){
+      this.roomFocus=view.i
+      this.finish()
+    }
+    if((room||seat)&&!!saved.close===!!seat){
+      this.scale=clip(saved.scale,seat?.75:.68,seat?1.5:4.5)
+      this.panned.fromArray(saved.pan);this.limitPan()
+    }
+    return true
+  }
+  jumpRoom(i){
+    const r=this.floor.zone(i)
+    if(!r)return false
+    this.place(roomPoint(r))
+    this.roomFocus=i
+    this.finish()
+    return true
+  }
+  jumpSeat(i){
+    const seat=this.floor.seats[i]
+    if(!seat)return false
+    this.place(seat.visit,-.46)
+    this.focus=this.movingTo=i
+    this.finish()
+    return true
+  }
+  setData(list,top,groups){
+    const saved=this.snapshot(),dest=this.pending?.idx??this.movingTo
+    const follow=i=>i>=0?list.findIndex(t=>t.id===this.seats[i]?.data?.id):-1
+    const focused=follow(this.focus),target=follow(dest)
+    const changed=this.paintPlan(list.length,groups)
     const staff=list.map(t=>[t.id,t.status,t.unread,t.avatar,t.steps?.length,t.steps?.filter(s=>s.status==='completed').length].join('|'))
     this.seats.forEach((s,i)=>{
       const previous=s.data
@@ -202,8 +261,17 @@ export class Stage{
       }
       if(staff[i]!==s.signature){s.signature=staff[i];s.table.set(s.data)}
     })
-    if(n!==list.length&&this.pending?.idx>=0&&this.pending.idx>=list.length)this.pending=null
     this.pet.data=top;this.pet.table.set(top)
+    // 即便人数相同，换房也可能令工位编号改变。跟随原会话，避免误开新房客。
+    if(changed&&this.entry>=1.26||focused!==this.focus)this.restore(saved,focused)
+    if(dest>=0&&(changed||dest!==target)){
+      if(target>=0)this.go(target)
+      else this.reset()
+    }else if(changed&&this.entry<1.26&&saved.view!=null){
+      const r=this.floor.byKey(saved.view)
+      if(r)this.goRoom(r.i)
+      else this.reset()
+    }
   }
   miniature(value){this.asPip=!!value}
   team(staff){this.teamScene.set(staff)}
@@ -233,7 +301,7 @@ export class Stage{
     const r=this.floor.zone(i)
     if(!r)return
     this.roomFocus=i
-    const target=point||(i===SUITE?{x:0,z:rear+4.9}:{x:r.cx-r.side*5.73,z:r.cz+.67})
+    const target=point||roomPoint(r)
     this.go(-1,{...target,room:i})
   }
   plan(){
@@ -249,7 +317,7 @@ export class Stage{
     this.arrivedAt=this.clock
     this.angle=this.movingTo>=0?-.46:.168
     if(this.movingTo>=0)this.onArrive(this.movingTo)
-    else if(this.roomFocus!=null)$('tips').textContent=nameOf(this.roomFocus)+' · 点全景查看所有房间'
+    else if(this.roomFocus!=null)$('tips').textContent=this.floor.zone(this.roomFocus).name+' · 点全景查看所有房间'
     this.movingTo=-1
   }
   move(dt){
@@ -316,13 +384,13 @@ export class Stage{
       const walking=this.walk.length&&this.entry>=1.26
       const follow=walking&&(this.movingTo>=0||room!=null)
       const strength=close?1:room||follow?.54:0
-      this.zoom=lerp(this.zoom,strength,ease(dt,5.8))
+      this.zoom=this.snapCamera?strength:lerp(this.zoom,strength,ease(dt,5.8))
       const tilt=lerp(28.3,14.8,this.zoom)*(1-intro*.41),yaw=lerp(4.4,6,this.zoom)+intro*12
       const view=vec(yaw,tilt,26)
       c.position.copy(view);c.lookAt(0,0,0)
       this.right.set(1,0,0).applyQuaternion(c.quaternion)
       this.up.set(0,1,0).applyQuaternion(c.quaternion)
-      const available=Math.max(100,h-(w<1010?120:140))
+      const available=Math.max(100,h-150)
       const dx=single?35.4:45.9,dz=front-this.floor.low
       const fit=Math.min((w-42)/(dx*this.right.x+Math.abs(this.right.z)*dz),available/(dz*Math.abs(this.up.z)+dx*Math.abs(this.up.x)+6.55*this.up.y))
       const roomFit=Math.min((w-48)/25,available/15.25)
@@ -334,8 +402,10 @@ export class Stage{
       }else if(follow)base.copy(this.boss.root.position).add(vec(0,1.55,0))
       else if(room&&room.i!==HALL)base.set(room.cx,2.29,room.cz)
       else if(room)base.set(0,1.64,this.boss.root.position.z)
+      else base.addScaledVector(this.up,-8/fit)
       base.add(this.panned)
-      this.aim.lerp(base,ease(dt,close?7.9:6.8))
+      this.aim.lerp(base,this.snapCamera?1:ease(dt,close?7.9:6.8))
+      this.snapCamera=false
       const looking=this.aim.clone().lerp(vec(-7.38,1.65,entrance),intro)
       const desired=(close?roomFit*2.12:follow?roomFit*.97:room?roomFit:fit)*this.scale
       const target=lerp(desired,roomFit*1.64,intro)
@@ -352,9 +422,10 @@ export class Stage{
   }
   paintSigns(){
     const w=this.width,h=this.height,px=this.px,bp=this.boss.root.position
-    const far=px<31,small=px<17,hidden=this.entry<1.76
+    const far=px<31,small=px<17,crowded=px<12.5,hidden=this.entry<1.76
     document.body.classList.toggle('overlook',far)
     document.body.classList.toggle('distant',small)
+    document.body.classList.toggle('crowded',crowded)
     document.body.classList.toggle('closeup',this.entry<2.1||this.focus>=0||this.zoom>.36||this.scale>1.1||this.panned.length()>.55)
     for(const r of [this.floor.suite,...this.floor.rooms]){
       const sign=(r.i===SUITE?this.suite:this.rooms[r.i]).doorButton
@@ -362,6 +433,7 @@ export class Stage{
       const inTransit=this.walk.length>0&&(this.roomFocus!=null||this.movingTo>=0)
       sign.hidden=hidden||inTransit||this.focus>=0||y<73||y>h-50||x<51||x>w-51
       if(!sign.hidden){
+        sign.style.maxWidth=Math.min(248,Math.max(88,px*18),2*Math.min(x-4,w-x-4))+'px'
         sign.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)'
         sign.classList.toggle('lit',r.i===this.overDoor||r.i===this.roomFocus)
       }
@@ -372,7 +444,7 @@ export class Stage{
       const focused=this.focus>=0
       const [x,y]=this.project(vec(s.x-.22,focused?4.02:3.12,s.z+.047))
       const overlap=Math.abs(bp.x-s.x)<2&&bp.z<s.z&&bp.z>s.z-2.31
-      tag.hidden=hidden||focused&&i!==this.focus||x<0||y<78||y>h
+      tag.hidden=hidden||focused&&i!==this.focus||x<0||y<78||y>h||px<6.8&&this.hover!==i
       const bubble=tag.activity
       bubble.hidden=!s.away||small||hidden||focused||distance(s.activityPoint,s)<2.15
       if(!bubble.hidden){
@@ -383,10 +455,11 @@ export class Stage{
         bubble.style.transform='translate3d('+Math.round(ax)+'px,'+Math.round(ay)+'px,0) translate(-50%,-100%)'
       }
       if(tag.hidden)continue
-      const offset=overlap&&!focused&&!this.walk.length?(s.z-this.floor.rooms[s.room].cz>0?-3.98:1.23)*px:0
+      const offset=overlap&&!focused&&!this.walk.length?(s.z-this.floor.rooms[s.room].cz>0?-3.98:1.23)*px:Math.min(0,(px-9.5)*4)
       tag.style.opacity=overlap&&!focused&&this.walk.length?'.16':String(smooth((this.entry-1.76)/.42))
       tag.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y-offset)+'px,0) translate(-50%,-100%)'
-      tag.style.maxWidth=Math.min(298,Math.max(71,px*5.38))+'px'
+      // 工位密集时保留独立的灯号点击区，悬停浮牌不挤占旁边的工牌。
+      tag.style.maxWidth=(crowded?184:Math.min(298,px*5.38))+'px'
       tag.classList.toggle('over',this.hover===i)
     }
   }

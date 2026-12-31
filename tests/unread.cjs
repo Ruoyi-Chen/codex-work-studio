@@ -48,7 +48,8 @@ try{
   assert.deepEqual(await page.locator('#list .lamp').evaluateAll(e=>e.map(i=>i.dataset.signal)),['help','working','unread','done'])
   await click('#leave')
   assert.deepEqual(await log(),[])
-  assert.deepEqual(await page.locator('.tag .lamp').evaluateAll(e=>e.map(i=>i.dataset.signal)),['help','working','unread','done'])
+  // The roster keeps urgency order. On the floor, the development job has a separate room.
+  assert.deepEqual(await page.locator('.tag .lamp').evaluateAll(e=>e.map(i=>i.dataset.signal)),['working','help','unread','done'])
   assert.equal(await lamp('.tag:nth-child(3)'),'unread')
   assert.equal(await page.locator('.petRow.unread .petStatus b').textContent(),'已完成')
   assert.equal(await page.locator('.petRow.done .petStatus b').textContent(),'已完成')

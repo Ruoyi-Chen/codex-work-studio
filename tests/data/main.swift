@@ -51,6 +51,7 @@ func testFixtures() throws {
     simulate("stopped","interrupted")
     simulate("waiting","inProgress")
     simulate("ask","inProgress")
+    simulate("multi","waitingForUser")
     simulate("signin","completed")
     simulate("automation","completed")
     write("thread_history_1","""
@@ -63,6 +64,7 @@ func testFixtures() throws {
           ('waiting','t','agentMessage','{"questions":[{"title":"Choose one"}],"delivery":"async","text":"Select"}',unixepoch('now')*1000,2),
           ('signin','t','agentMessage','{"text":"请先在浏览器中完成登录，回来后我会继续。","phase":"final_answer"}',unixepoch('now')*1000,2),
           ('ask','t','requestApproval','{"status":"pending"}',unixepoch('now')*1000,2),
+          ('multi','t','requestUserInput','{"questions":[{"title":"选择材料"},{"question":"选择颜色"}]}',unixepoch('now')*1000,2),
           ('finished','t','fileChange','{"status":"completed"}',unixepoch('now')*1000,2),
           ('finished','t','agentMessage','{"text":"Complete","phase":"final_answer"}',unixepoch('now')*1000,3),
           ('automation','wake','functionCallOutput','{"output":"SHOULD_NOT_SHOW"}',unixepoch('now')*1000,2),
@@ -74,11 +76,13 @@ func testFixtures() throws {
     let first = reader.snapshot()
     let entries = first["threads"] as! [Row]
     let samples = Dictionary(uniqueKeysWithValues: entries.map { ($0["id"] as! String, $0) })
-    let expected = ["signin":"help","running":"working","stuck":"idle","finished":"done","broken":"help","oldbroken":"idle","stopped":"idle","waiting":"help","ask":"help","automation":"done"]
+    let expected = ["signin":"help","running":"working","stuck":"idle","finished":"done","broken":"help","oldbroken":"idle","stopped":"idle","waiting":"help","ask":"help","multi":"help","automation":"done"]
     precondition(samples.count == expected.count)
     for (id,expectedStatus) in expected {
         precondition(samples[id]?["status"] as? String == expectedStatus, "\(id) 状态错误")
     }
+    precondition(samples["multi"]?["question"] as? String == "选择材料\n选择颜色")
+    precondition((samples["ask"]?["question"] as? String)?.contains("审批请求") == true)
     precondition(samples["running"]?["actions"] as? Int == 2)
     precondition((samples["running"]?["steps"] as? [Row])?.count == 2)
     precondition(samples["finished"]?["artifact"] as? Bool == true)

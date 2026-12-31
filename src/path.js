@@ -21,7 +21,7 @@ export function navigator(bounds,objects){
   function onFloor(p){
     const q={x:clamp(p.x,bounds[0],bounds[1]),z:clamp(p.z,bounds[2],bounds[3])}
     for(const [l,r,b,f] of objects){
-      if(q.x<=l||q.x>=r||q.z<=b||q.z>=f)continue
+      if(q.x<l||q.x>r||q.z<b||q.z>f)continue
       const exits=[{...q,x:l-.03},{...q,x:r+.03},{...q,z:b-.03},{...q,z:f+.03}]
       return exits.filter(ok).sort((a,b)=>distance(a,q)-distance(b,q))[0]||usable.slice().sort((a,b)=>distance(a,q)-distance(b,q))[0]
     }
@@ -59,15 +59,21 @@ export const dimensions={offset:12.46,wall:10.09,doorZ:4.30,stride:19,rear:9.45,
 export const HALL=-2,SUITE=-1
 const {offset,stride,rear,front,wall,doorZ}=dimensions
 const hallEdge=offset-wall
-export function layout(count){
-  const nr=Math.max(1,Math.ceil(count/6))
+export function layout(count,groups){
+  // 分类已按行展平，不能重新均分，否则同一门牌下会混进下一组的工位。
+  const custom=Array.isArray(groups)&&groups.length>0&&
+    groups.every(g=>Number.isInteger(g?.n)&&g.n>=0&&g.n<=6)&&
+    groups.reduce((sum,g)=>sum+g.n,0)===count
+  const nr=custom?groups.length:Math.max(1,Math.ceil(count/6))
   const rooms=[],seats=[]
   const amount=Math.floor(count/nr)
   for(let i=0;i<nr;i++){
-    const n=amount+(i<count%nr?1:0)
+    const group=custom?groups[i]:null
+    const n=group?.n??(amount+(i<count%nr?1:0))
+    const key=String(group?.key??('room-'+i)),name=group?.name||((i+1)+' 号工作间')
     const side=i%2?1:-1,cx=side*offset,cz=-Math.floor(i/2)*stride
     const door={x:side*hallEdge,z:cz+doorZ}
-    const room={i,side,cx,cz,n,door,inside:{x:cx-side*8.84,z:door.z},outside:{x:0,z:door.z},seats:[]}
+    const room={i,key,name,side,cx,cz,n,door,inside:{x:cx-side*8.84,z:door.z},outside:{x:0,z:door.z},seats:[]}
     const rows=n<=2?[n]:[Math.ceil(n/2),Math.floor(n/2)]
     rows.forEach((size,row)=>{
       const z=cz+(rows.length===1?-1.4:row===0?-3.18:3.04)
@@ -81,13 +87,14 @@ export function layout(count){
     room.nav=navigator([cx-8.96,cx+8.96,cz-4.94,cz+6.24],room.seats.map(({x,z})=>[x-2.66,x+2.66,z-1.03,z+2.65]))
     rooms.push(room)
   }
-  const suite={i:SUITE,cx:0,cz:(front+rear)/2,door:{x:0,z:rear},inside:{x:0,z:rear+1.07},outside:{x:0,z:rear-1.07}}
+  const suite={i:SUITE,key:SUITE,name:'Pip 的办公室',cx:0,cz:(front+rear)/2,door:{x:0,z:rear},inside:{x:0,z:rear+1.07},outside:{x:0,z:rear-1.07}}
   suite.nav=navigator([-9.23,9.23,rear+.86,front-.71],[
     [-7.71,-1.60,rear+.23,rear+5.05],[2.9,8.58,rear+.1,rear+3.28],[3.05,7.78,rear+3.74,rear+5.91]
   ])
   const low=rooms.at(-1).cz-6.81
-  const hall={i:HALL,nav:navigator([-1.69,1.69,low+.65,rear],[])}
+  const hall={i:HALL,key:HALL,name:'走廊',cx:0,cz:0,nav:navigator([-1.69,1.69,low+.65,rear],[])}
   const zone=i=>i===SUITE?suite:i===HALL?hall:rooms[i]
+  const byKey=key=>key===SUITE?suite:key===HALL?hall:rooms.find(r=>r.key===key)
   function locate(p,forClick=false){
     if(p.z>=rear-.04&&(!forClick||p.z<=front+.16&&Math.abs(p.x)<=10.04))return suite
     if(Math.abs(p.x)<=hallEdge&&p.z>=low&&p.z<rear)return hall
@@ -113,5 +120,5 @@ export function layout(count){
     local(to,b)
     return result
   }
-  return {rooms,seats,suite,hall,zone,locate,target,directions,low}
+  return {rooms,seats,suite,hall,zone,byKey,locate,target,directions,low}
 }

@@ -14,6 +14,6 @@ export function samples(){
     title,status,request,detail,id:'test'+i,updated:Math.round(Date.now()/1000-60*i),
     unread:i===3,readKey:'demo-'+i,replyNumber:2,
     actions:i===7?0:16,turns:i===7?1:3,steps:i===1?['绘制花坛','绘制种子','浇水动画','收获动画'].map((text,j)=>({text,status:j<2?'completed':j===2?'in_progress':'pending'})):[],
-    reason:{working:'正在执行任务',help:'需要你确认',done:'本轮对话已结束'}[status],project:'工作室示例'
+    reason:{working:'正在执行任务',help:'需要你确认',done:'本轮对话已结束'}[status],project:[0,1,2,4].includes(i)?'产品开发':'日常示例'
   }))
 }

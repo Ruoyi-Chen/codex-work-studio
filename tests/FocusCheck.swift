@@ -23,7 +23,7 @@ extension Studio {
         }
         func check(_ label:String,_ small:Bool,expr:String="true",otherActive:Bool=false,rows:Int=4) async throws {
             for _ in 0..<50 {
-                let size=small ? w.frame.width==244 && w.frame.height==CGFloat(rows*70+42) && w.level == .floating : w.frame.width>500 && w.level == .normal
+                let size=small ? w.frame.width==300 && w.frame.height==CGFloat(rows*70+42) && w.level == .floating : w.frame.width>500 && w.level == .normal
                 let focus=otherActive ? !NSApp.isActive && other.isRunning && NSWorkspace.shared.frontmostApplication?.processIdentifier==other.processIdentifier : small || (w.isKeyWindow && NSApp.isActive)
                 if focus && size && w.miniature==small {
                     let ok=try await js("window.studio?.state.mini === "+(small ? "true":"false")+" && ("+expr+")")
@@ -40,7 +40,7 @@ extension Studio {
         }
         func clickPet(home:Bool=false,next:Bool=false,external:Bool=false) {
             for kind in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
-                let e=NSEvent.mouseEvent(with:kind,location:external ? NSPoint(x:-8,y:-11) : NSPoint(x:next ? 230 : (home ? 31 : 112),y:(home || next) ? 20 : w.frame.height-35),modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:w.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)!
+                let e=NSEvent.mouseEvent(with:kind,location:external ? NSPoint(x:-8,y:-11) : NSPoint(x:next ? 286 : (home ? 31 : 112),y:(home || next) ? 20 : w.frame.height-35),modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:w.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)!
                 w.sendEvent(e)
             }
         }
@@ -87,7 +87,7 @@ extension Studio {
         try await pause(520)
         try await check("third return",false,expr:"studio.state.focus===0")
         _=try await js("document.getElementById('shrink').click()")
-        try await check("manual",true,expr:"!studio.state.selected")
+        try await check("manual keeps conversation",true,expr:"studio.state.selected")
         let before=w.frame
         clickPet(external:true)
         try await pause(350)
@@ -99,7 +99,7 @@ extension Studio {
         try await check("pet first page",true,expr:"studio.state.petPage===0")
         clickPet(home:true)
         try await pause(520)
-        try await check("normal entrance",false,expr:"!studio.state.selected")
+        try await check("home resumes conversation",false,expr:"studio.state.focus===0 && !document.querySelector('#panel').hidden")
     }
 
     func checkAutomaticPet(){

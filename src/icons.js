@@ -1,4 +1,7 @@
 const shapes={
+ board:'M1 1h14v14H1V1zm2 2v10h10V3H3zm1 1h2v2H4zm3 0h5v2H7zM4 7h2v2H4zm3 0h5v2H7zM4 10h2v2H4zm3 0h5v2H7z',
+ volume:'M1 6h3V5h1V4h1V3h1V2h2v12H7v-1H6v-1H5v-1H4v-1H1zm9-1h1v1h1v4h-1v1h-1zm2-3h1v1h1v2h1v6h-1v2h-1v1h-1v-2h1V4h-1z',
+ mute:'M1 6h3V5h1V4h1V3h1V2h2v12H7v-1H6v-1H5v-1H4v-1H1zm9-1h2v2h1V5h2v2h-1v2h1v2h-2V9h-1v2h-2V9h1V7h-1z',
  door:'M2 15V1h12v14h-2V3H4v12H2zm3 0V4h6v11H5zm3-6h2V7H8v2z',
  overview:'M1 1h6v2H3v4H1zm8 0h6v6h-2V3H9zM1 9h2v4h4v2H1zm12 0h2v6H9v-2h4zM5 5h6v6H5z',
  team:'M4 1h4v1h1v5H8v1H4V7H3V2h1zm1 2v3h2V3zM2 9h8v1h1v1h1v4H0v-4h1v-1h1zm1 2v2h6v-2zm7-9h3v1h1v4h-1v1h-3V6h2V4h-2zm2 7h2v1h1v1h1v4h-3v-2h1v-2h-2z',

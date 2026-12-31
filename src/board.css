@@ -1,0 +1,97 @@
+/* Keep each job reachable when the full studio is zoomed out. */
+.doorSign span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.doorSign svg{flex-shrink:0}
+body.crowded .tag{width:24px;height:24px}
+body.crowded .tag b{position:absolute;left:50%;bottom:0;pointer-events:none;transform:translateX(-50%)}
+body.crowded .tag:not(:hover):not(.over):not(.picked) .nickname{display:none}
+body.crowded .tag:not(:hover):not(.over):not(.picked) b{display:flex;padding:3px;gap:0}
+body.distant .tag:hover,body.distant .tag.over{z-index:3}
+body.loading #scene,body.loading #doors,body.loading #tags{visibility:hidden}
+.controls{gap:9px}
+.controls .btn{padding:0 12px}
+#boardButton{background:#d6f6e9;box-shadow:inset 0 3px #f6fff4,inset 0 -3px #a5dfcd,var(--drop);position:relative}
+#boardButton:hover{background:#ebfff2}
+#helpCount{position:absolute;right:-6px;top:-10px;display:grid;place-items:center;background:#cf473e;border:2px solid var(--ink);color:white;border-radius:12px;min-width:21px;height:21px;font:800 12px Menlo;padding:0 4px}
+@media(max-width:1180px){.controls .wide{display:none}.controls .btn{padding:0 10px}#filters button{padding:6px 9px}}
+@media(max-width:1010px){.controls .btn{font-size:13px;padding:0 8px}#boardButton>span,.controls #shrink span{display:none}.controls{gap:7px}#filters{left:48%}#filters button{padding:6px 7px}}
+@media(max-width:900px){#filters{left:46%}#filters button{padding:6px 5px;gap:5px}#brand>span{display:none}}
+@media(max-width:815px){#filters button>span,#guide #tips{display:none}}
+#roomNav{position:absolute;top:99px;left:24px;width:164px;font-size:13px;max-height:calc(100vh - 200px);overflow:hidden;display:flex;flex-direction:column;background:#fffbecf7}
+#roomNav>div:first-child{display:flex;justify-content:space-between;align-items:center;border-bottom:var(--stroke);padding:9px 12px;font-weight:850;line-height:20px;background:#ffe59a}
+#organize{font-size:12px;color:#265564}
+#roomLinks{padding:6px 5px 8px;overflow:auto}
+#roomLinks button{position:relative;display:flex;justify-content:start;width:100%;padding:8px;border-radius:6px;gap:7px}
+#roomLinks button:hover,#categories button:hover,#addGroup:hover,#editGroup:hover,#organize:hover,.jobTools button:hover,#audioPopup button:hover{background:#d9efe7;color:#136456}
+#roomLinks span,#categories span{text-overflow:ellipsis;overflow:hidden;white-space:nowrap;text-align:left}
+#roomLinks svg{width:14px;height:14px;color:#25796f}
+#roomLinks button:nth-child(even) svg{color:#67558a}
+#roomLinks .lamp{position:absolute;top:5px;left:4px;width:9px;height:9px;border-width:1px}
+#roomLinks b,#categories b{margin-left:auto;color:#536b72;font:700 12px Menlo}
+body.closeup #roomNav{display:none}
+@media(max-width:1110px){#roomNav{display:none}}
+#peek{position:fixed;pointer-events:none;z-index:5;width:min(335px,70vw);padding:12px 15px;overflow-wrap:anywhere;background:#fffdf4}
+#peek>div{display:flex;align-items:center;gap:8px;color:#196458;font-size:12px}
+#peek small{margin:0 0 0 auto}
+#peek h3{margin:6px 0 2px;font-size:15px}
+#peek p{font-size:13px;line-height:1.6}
+.need{color:#a1342d!important;font-weight:700}
+#peek .need{margin-top:6px;border-top:1px solid #e5dcca;padding-top:6px}
+#soundBox{position:relative;pointer-events:auto;margin-left:auto;margin-right:12px}
+#audioMenu{font-size:13px;gap:6px;padding:0 11px}
+#audioPopup{width:245px;position:absolute;right:0;bottom:52px;display:grid;gap:14px;padding:14px;font-size:13px;z-index:6}
+#audioPopup>div,#audioPopup label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:650}
+#audioPopup strong{font-size:15px}
+#audioPopup button{padding:5px 10px;border-radius:6px;border:1px solid #bccac5;background:#fffdf4;font-size:12px}
+#gain{accent-color:#197e72;cursor:pointer;padding:0;width:115px}
+#level{width:38px;text-align:right;font:700 12px Menlo}
+#audioPopup #audioToggle[aria-checked=true]{background:#1d6c63;color:#fff;border-color:#144c4a}
+#hud footer:has(#audioPopup:not([hidden])){z-index:5}
+#boardCover,#groupEditor{position:fixed;inset:0;display:grid;place-items:center;z-index:7;background:#15344d61;backdrop-filter:blur(4px);pointer-events:auto}
+#board{position:relative;overflow:hidden;width:min(955px,94vw);height:min(680px,88vh);display:flex;flex-direction:column;border-radius:14px;background:#fffdf5;box-shadow:var(--drop),0 17px 46px #102a4245}
+#board .sheetTop{padding:11px 15px 11px 22px}
+#board h2{font-size:17px}
+.boardBody{min-height:0;flex:1;display:grid;grid-template-columns:190px 1fr}
+.boardBody aside{background:#f6f0df;border-right:1px solid #dbd6c5;padding:21px 12px 15px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.boardBody aside h3{margin-left:9px;font-size:13px;color:#536975}
+.boardBody aside small{margin: auto 8px 2px;line-height:1.75}
+#categories{overflow:auto;display:flex;flex-direction:column;gap:3px}
+#categories button,#addGroup{font-size:14px;display:flex;justify-content:flex-start;text-align:left;align-items:center;border-radius:7px;padding:10px 11px;min-height:38px;gap:6px;flex:none}
+#categories button[aria-pressed=true]{background:#205f5b;color:#fffdf1}
+#categories button[aria-pressed=true] b{color:#fffdf1}
+#addGroup{border:1px dashed #97a8a2;font-size:13px;color:#22675c;justify-content:center;padding:8px}
+#addGroup svg{width:13px;height:13px}
+.boardMain{min-width:0;display:flex;flex-direction:column;min-height:0}
+#categoryHeading{display:flex;align-items:center;padding:16px 23px 10px;gap:10px;flex:none}
+#categoryName{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#editGroup{font-size:12px;color:#16715e;padding:5px 7px;border-radius:6px;white-space:nowrap}
+#categoryHeading .search{margin:0 0 0 auto;width:min(277px,45%);font-size:13px;border-color:#b6c2be}
+#findJob{min-width:0;padding:8px 0}
+#statusTabs{display:flex;gap:clamp(6px,1.2vw,17px);padding:0 22px;border-bottom:1px solid #ddd6c7;flex:none}
+#statusTabs button{height:38px;font-size:13px;color:#536775;gap:6px;border-bottom:3px solid transparent;white-space:nowrap}
+#statusTabs .lamp{height:11px;width:11px;border-width:1.5px}
+#statusTabs button[aria-pressed=true],#statusTabs button:hover{border-color:#16776e;color:#126057}
+#statusTabs b{font:700 12px Menlo}
+#jobs{padding:0 21px 8px;scrollbar-gutter:stable}
+.job{display:flex;align-items:center;gap:19px;padding:14px 3px;border-bottom:1px solid #e7e2d5}
+.jobOpen{display:flex;flex-direction:column;flex:1;min-width:0;gap:3px;align-items:stretch;text-align:left;overflow-wrap:anywhere}
+.jobOpen:hover strong{color:#027866;text-decoration:underline;text-underline-offset:3px}
+.jobHead{display:flex;align-items:baseline;gap:9px;font-size:15px}
+.jobHead strong{font-weight:780}
+.jobMeta,.summary,.jobOpen .need{padding-left:22px;font-size:13px;font-weight:500;line-height:1.65;color:#405766}
+.jobMeta{font-size:12px;color:#637984}
+.jobOpen .need{font-weight:680}
+.jobTools{display:flex;width:130px;align-items:stretch;flex-direction:column;gap:5px}
+.visitRoom{font-size:12px;gap:5px;line-height:1.4;padding:4px;color:#19635b;border-radius:6px;overflow-wrap:anywhere}
+.visitRoom svg{width:13px;height:13px}
+.changeRoom{background:#fffef9;color:#364f5d;border:1px solid #bac7c5;border-radius:6px;font:500 12px -apple-system,"PingFang SC",sans-serif;padding:5px;cursor:pointer}
+#groupEditor{position:absolute;background:#20384966}
+#groupForm{display:grid;gap:13px;width:min(430px,88%);padding:22px 26px;background:#fffdf5}
+#groupForm label{display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:13px}
+#groupForm input{font-weight:500;background:white;padding:9px 10px;border:1px solid #9cadad;border-radius:6px}
+#groupForm input:focus{border-color:#087365}
+#groupForm p,#groupError{font-size:12px;color:#556b76}
+#groupError:empty{display:none}
+#groupError,#deleteGroup{color:#a72c26}
+#groupForm>div{display:flex;gap:19px;align-items:center}
+#groupForm .btn{height:34px}
+@media(max-width:925px){.boardBody{grid-template-columns:154px 1fr}#categoryHeading,#statusTabs{padding-left:14px;padding-right:14px}#statusTabs button{font-size:12px;gap:3px}#jobs{padding:0 13px}#statusTabs{gap:10px}.job{gap:8px}.jobTools{width:108px}#categoryName{font-size:15px}}

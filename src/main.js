@@ -1,3 +1,7 @@
+import {board,audioControls} from './board.js'
+import {createSound} from './sound.js'
+import {brief} from './brief.js'
+import {grouping,assignGroups,arrange,serialize} from './groups.js'
 import {portrait} from './portrait.js'
 import {petList} from './pet.js'
 import {createChat} from './chat.js'
@@ -43,6 +47,16 @@ function toast(message,undo){
   }
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,undo?6500:2800)
 }
+const sound=createSound()
+let groups=grouping(),savedView=null,lastView='',readyToSave=false
+function save(key,value){
+  if(!demo)send(key,value)
+  else try{localStorage.setItem('demo-'+key,JSON.stringify(value))}catch{}
+}
+function saveSettings(){
+  save('workspace',{...serialize(groups),sound:{enabled:sound.enabled,volume:sound.volume}})
+}
+const audio=audioControls(sound,saveSettings)
 const chat=createChat({send,demo,statuses,lamp,toast,markSeen})
 const states=['working','help','done','unread']
 let all=[],list=[],seated=[],deskData=[],prefs={},activeTab='in',filter='',selection='',arrived=false,issue='',loaded=false
@@ -64,8 +78,14 @@ function prepareLabels(n){
   while(labels.length<n){
     const i=labels.length,tag=make('button','','tag')
     tag.hidden=true;tag.onclick=()=>select(i)
+    tag.onpointerenter=()=>peek(i)
+    tag.onpointerleave=hidePeek
+    tag.onfocus=()=>peek(i)
+    tag.onblur=hidePeek
     const activity=make('button','','activity')
     activity.hidden=true;activity.onclick=tag.onclick
+    activity.onpointerenter=()=>peek(i,activity)
+    activity.onpointerleave=hidePeek
     tag.activity=activity
     $('roaming').append(activity)
     $('tags').append(tag);labels.push(tag)
@@ -85,6 +105,67 @@ sky()
 const stage=new Stage($('scene'),labels,select,ground,arrive,enterRoom)
 const profile=portrait(stage,send,paint)
 const small=petList({stage,send,age,lamp,launch})
+const tasks=board({lamp,age,toast,goSeat,goRoom,change(){saveSettings();paint()}})
+function showBoard(){
+  profile.close();$('overlay').hidden=true;hidePeek()
+  tasks.show()
+}
+$('boardButton').onclick=showBoard
+$('organize').onclick=showBoard
+function hidePeek(){$('peek').hidden=true}
+function peek(i,anchor=labels[i]){
+  const t=deskData[i]
+  if(!t||stage.mini||tasks.visible)return
+  const box=$('peek'),{title,now,need}=t.brief
+  const head=make('div')
+  head.append(lamp(lampKey(t)),make('strong',t.nickname+' · '+t.roomName),make('small',lampLabel(lampKey(t))))
+  box.replaceChildren(head,make('h3',title))
+  if(now&&now!==title)box.append(make('p',now))
+  if(need)box.append(make('p','等你处理　'+need,'need'))
+  box.hidden=false
+  const r=anchor.getBoundingClientRect()
+  const x=Math.max(12,Math.min(innerWidth-box.offsetWidth-12,r.left+r.width/2-box.offsetWidth/2))
+  const y=r.top>box.offsetHeight+82?r.top-box.offsetHeight-10:r.bottom+13
+  box.style.left=x+'px';box.style.top=Math.min(innerHeight-box.offsetHeight-12,y)+'px'
+}
+function goSeat(id){
+  reset()
+  if(!seated.some(t=>t.id===id)){filter='';paint()}
+  const i=seated.findIndex(t=>t.id===id)
+  if(i<0){toast('该员工已离开当前名单');return}
+  selection=id;labels[i].classList.add('picked')
+  stage.jumpSeat(i);sound.play('room')
+}
+function goRoom(key){
+  reset()
+  if(filter){filter='';paint()}
+  const r=stage.floor.byKey(key)
+  if(r){stage.jumpRoom(r.i);sound.play('room');saveView()}
+}
+function saveView(){
+  if(!readyToSave||stage.mini||stage.entry<1.26||issue)return
+  const view={scene:stage.snapshot(),filter,id:arrived?selection:'',
+    large:arrived&&$('panel').classList.contains('large'),plan:arrived&&!$('progress').hidden}
+  const signature=JSON.stringify(view)
+  if(signature===lastView)return
+  lastView=signature;save('viewState',view)
+}
+function restoreView(){
+  if(!savedView||issue)return
+  const index=seated.findIndex(t=>t.id===savedView.id)
+  if(stage.restore(savedView.scene,index)&&index>=0){
+    selection=seated[index].id;arrived=true
+    labels[index].classList.add('picked')
+    $('tips').textContent='点空地或按 Esc 返回'
+    renderTask(seated[index])
+    if(savedView.large)$('expandChat').click()
+    if(savedView.plan)$('planButton').click()
+    if(stage.mini)pausedChat=chat.pause()
+  }
+  savedView=null
+}
+setInterval(saveView,600)
+window.addEventListener('pagehide',saveView)
 window.addEventListener('resize',sky)
 function age(timestamp){
   const s=Date.now()/1000-timestamp
@@ -94,6 +175,7 @@ function age(timestamp){
   return Math.floor(s/86400)+' 天前'
 }
 function reset(){
+  hidePeek()
   const refilter=!!filter&&deskData.some(t=>t.id===selection&&lampKey(t)!==filter)
   selection='';arrived=false
   stage.reset()
@@ -123,20 +205,19 @@ function paint(){
     if(!demo)send('employeeSeats',additions)
     else try{localStorage.setItem('demoSeats',JSON.stringify(Object.fromEntries(identities)))}catch{}
   }
-  // 灯色变化只影响桌宠的优先级，工作间里的人不会随刷新交换座位。
-  const prior=deskData
-  // 正在看的蓝灯变绿后，等关掉详情再从未读筛选中移除，避免工位突然消失。
-  seated=staff.filter(t=>!filter||filter===lampKey(t)||t.id===selection).sort((a,b)=>identities.get(a.id)-identities.get(b.id))
-  deskData=seated
-  prepareLabels(deskData.length)
-  stage.setData(deskData,staff[0])
+  // 先给全部员工分房。灯色筛选只改变场景中的可见工位，桌宠与看板仍显示完整分类。
+  for(const t of staff)t.brief=brief(t)
+  assignGroups(staff,groups)
+  const stable=staff.slice().sort((a,b)=>identities.get(a.id)-identities.get(b.id))
+  const plan=arrange(stable,groups)
+  const visible=filter?arrange(stable.filter(t=>filter===lampKey(t)||t.id===selection).map(t=>({...t})),groups):plan
+  deskData=seated=visible.seats
+  prepareLabels(seated.length)
+  stage.setData(seated,staff[0],visible.rooms)
   if(selection){
     const i=seated.findIndex(t=>t.id===selection)
     if(i<0)reset()
-    else{
-      if(arrived){stage.focus=i;renderTask(seated[i])}
-      if(prior.length!==seated.length||prior[i]?.id!==selection)stage.go(i)
-    }
+    else if(arrived){stage.focus=i;renderTask(seated[i])}
   }
   for(const k of states){
     const n=staff.filter(t=>lampKey(t)===k).length
@@ -163,44 +244,49 @@ function paint(){
   labels.forEach((tag,i)=>{
     const t=deskData[i]
     if(!t){tag.hidden=true;tag.activity.hidden=true;return}
-    const title=t.title.replace(/^\s*(请你|请|麻烦你|帮我)?\s*(帮我|给我)?\s*/,'')||t.title
     const inner=make('b')
-    inner.append(lamp(lampKey(t)),make('strong',t.nickname,'nickname'),make('span',title))
-    tag.replaceChildren(inner);tag.title=t.nickname+' · '+t.title+' · '+lampLabel(lampKey(t))
-    tag.setAttribute('aria-label',tag.title)
+    inner.append(lamp(lampKey(t)),make('strong',t.nickname,'nickname'),make('span',t.brief.title))
+    tag.replaceChildren(inner)
+    tag.setAttribute('aria-label',[t.nickname,t.roomName,t.brief.title,lampLabel(lampKey(t)),t.brief.need||t.brief.now].join(' · '))
     tag.classList.toggle('picked',selection===t.id)
   })
   const compact=staff.slice().sort((a,b)=>statusPriority[a.status]-statusPriority[b.status]||
     Number(lampKey(b)==='unread')-Number(lampKey(a)==='unread')||identities.get(a.id)-identities.get(b.id))
+  tasks.sync(compact,groups,plan.rooms)
   small.update(compact,pausedChat?.id||'',issue,loaded)
+  if(!$('peek').hidden){
+    const i=labels.findIndex(b=>!b.hidden&&b.matches(':hover,:focus-visible'))
+    if(i>=0)peek(i)
+    else hidePeek()
+  }
   if(!$('overlay').hidden)roster()
 }
 function select(i){
   const t=deskData[i];if(!t||stage.mini)return
   if(t.id===selection&&arrived){reset();return}
-  reset();selection=t.id
+  sound.play('tap');reset();selection=t.id
   labels[i].classList.add('picked')
   $('tips').textContent='去找 '+t.nickname+'…'
   stage.go(i)
 }
 function ground(p){
   if(selection&&arrived){reset();return}
-  reset();stage.go(-1,p)
+  sound.play('tap');reset();stage.go(-1,p)
 }
 function arrive(i){
   const t=deskData[i]
   if(!t||t.id!==selection)return
   arrived=true;stage.focus=i;stage.scale=1;stage.panned.setScalar(0)
   $('tips').textContent='点空地或按 Esc 返回'
-  renderTask(t)
+  renderTask(t);saveView()
 }
 function renderTask(t){
   chat.open(t,deskData.findIndex(x=>x.id===t.id))
 }
 function enterRoom(i,point){
   if(stage.mini)return
-  reset()
-  $('tips').textContent=i===SUITE?'返回 Pip 的办公室':i===HALL?'前往走廊':'去 '+(i+1)+' 号工作间'
+  sound.play('door');reset()
+  $('tips').textContent=i===SUITE?'返回 Pip 的办公室':i===HALL?'前往走廊':'去 '+stage.floor.zone(i).name
   stage.goRoom(i,point)
 }
 function setChoice(id,value){
@@ -210,7 +296,8 @@ function setChoice(id,value){
   paint()
 }
 function showRoster(){
-  profile.close()
+  if(tasks.visible)tasks.hide()
+  profile.close();hidePeek()
   cancelRename()
   $('overlay').hidden=false;$('query').value='';activeTab=list.some(t=>t.included)?'in':'out'
   roster();$('query').focus()
@@ -234,10 +321,10 @@ function roster(){
     }
     name.title=(t.nickname?t.nickname+' · ':'')+t.title
     if(t.included)name.onclick=()=>{
-      $('overlay').hidden=true;reset();filter=''
-      paint();select(seated.findIndex(x=>x.id===t.id))
+      $('overlay').hidden=true;goSeat(t.id)
     }
-    description.append(name,make('small',lampLabel(lampKey(t))+' · '+t.why+' · '+age(t.updated)))
+    description.append(name,make('small',lampLabel(lampKey(t))+' · '+(t.roomName||t.why)+' · '+age(t.updated)))
+    if(t.included&&(t.brief.need||t.brief.now))description.append(make('small',t.brief.need||t.brief.now,t.brief.need?'need':'summary'))
     const action=make('button',t.included?'移出':prefs[t.id]==='fired'?'重新聘用':'加入',t.included?'toggle':'toggle add')
     action.onclick=()=>{setChoice(t.id,t.included?'out':'in');toast(t.included?'已移出，原会话仍在 Codex 中':'已安排工位')}
     row.append(lamp(lampKey(t)),description)
@@ -297,11 +384,10 @@ document.addEventListener('compositionstart',()=>{composing=true})
 document.addEventListener('compositionend',()=>{composing=false;compositionEnded=performance.now()})
 function mini(small,automatic=false,target=''){
   if(stage.mini===small)return
-  profile.close()
-  $('overlay').hidden=true
+  audio.close();profile.close();hidePeek()
   if(small){
-    pausedChat=automatic&&arrived&&selection?chat.pause():null
-    if(!pausedChat)reset()
+    saveView()
+    pausedChat=arrived&&selection?chat.pause():null
     composing=false
     document.body.classList.add('mini')
     stage.setMini()
@@ -311,18 +397,18 @@ function mini(small,automatic=false,target=''){
   document.body.classList.remove('mini')
   const saved=pausedChat
   pausedChat=null
-  if(saved&&(!target||target===saved.id)&&selection===saved.id&&arrived){
-    stage.resume()
-    paint()
-    chat.resume(saved)
+  stage.resume()
+  const direct=target&&target!=='office'
+  if(direct){
+    if(tasks.visible)tasks.hide()
+    $('overlay').hidden=true
+  }
+  if(direct&&(!saved||target!==saved.id)){
+    goSeat(target)
   }else{
-    reset();filter='';paint();stage.enter()
-    if(target&&target!=='office'){
-      const idx=seated.findIndex(t=>t.id===target)
-      if(idx>=0){
-        select(idx)
-      }else toast('该员工已离开当前名单')
-    }
+    paint()
+    if(saved&&selection===saved.id&&arrived)chat.resume(saved)
+    sound.play('room')
   }
   sky()
 }
@@ -331,6 +417,12 @@ $('shrink').onclick=shrink
 function launch(target=''){if(bridge)send('expand',target);else mini(false,false,target)}
 window.onkeydown=e=>{
   if(stage.mini||e.isComposing||e.keyCode===229)return
+  if(!$('audioPopup').hidden&&e.key==='Escape'){audio.close();return}
+  if(tasks.visible){
+    if(e.key==='Escape'){e.preventDefault();tasks.escape()}
+    return
+  }
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='b'){e.preventDefault();showBoard();return}
   if(!$('profile').hidden){if(e.key==='Escape')profile.close();return}
   if(e.target.closest?.('textarea,input')&&e.key!=='Escape')return
   if(e.key==='Escape'){
@@ -348,6 +440,14 @@ window.onkeydown=e=>{
 }
 window.studio={
   receive(payload){
+    if(!loaded){
+      const options=payload.workspace||{}
+      groups=grouping(options)
+      if(options.sound)sound.set(options.sound)
+      audio.refresh()
+      savedView=payload.viewState
+      if(states.includes(savedView?.filter))filter=savedView.filter
+    }
     loaded=true;all=payload.threads;issue=payload.error||''
     if(demo)try{for(const t of all)if(t.readKey&&localStorage.getItem('demoRead-'+t.id)===t.readKey)t.unread=false}catch{}
     if(payload.choices)prefs=payload.choices
@@ -356,9 +456,19 @@ window.studio={
       if(Number.isInteger(index)&&index>=0)identities.set(id,index)
     }
     if(payload.appearance)profile.miniSetting(payload.appearance==='pip')
+    if(savedView&&filter&&!issue&&!members(all,prefs).some(t=>t.included&&lampKey(t)===filter))filter=''
     paint()
+    restoreView()
+    document.body.classList.remove('loading')
+    readyToSave=!issue
+    sound.update(list.filter(t=>t.included),issue)
   },
-  mini,showRoster,tapPet:small.tap,history:chat.history,receipt:chat.receive,media:chat.input.media,voice:chat.input.voice,
+  mini,showRoster,tapPet:small.tap,history:chat.history,
+  receipt(value){
+    chat.receive(value)
+    if(value.state==='queued')sound.play('sent')
+  },
+  media:chat.input.media,voice:chat.input.voice,
   get composing(){return composing||performance.now()-compositionEnded<240},
   linkError:()=>toast('链接无法打开，请在原会话查看'),
   failed:()=>toast('未能打开 Codex，请在应用中查看'),
@@ -369,7 +479,9 @@ if(demo){
   try{prefs=JSON.parse(localStorage.getItem('demoChoices'))||{}}catch{}
   let seats={}
   try{seats=JSON.parse(localStorage.getItem('demoSeats'))||{}}catch{}
-  window.studio.receive({threads:samples(),seats})
+  const settings={}
+  for(const key of ['workspace','viewState'])try{settings[key]=JSON.parse(localStorage.getItem('demo-'+key))}catch{}
+  window.studio.receive({threads:samples(),seats,...settings})
   window.previewStage=stage
 }
 if(bridge)send('ready')

@@ -81,8 +81,14 @@ final class StudioData {
             case "requestUserInput", "request_user_input", "requestApproval", "exec_approval_request", "apply_patch_approval_request":
                 let state = item["status"] as? String ?? "pending"
                 if ["pending","inProgress","waiting"].contains(state) {
-                    let q = (item["questions"] as? [Object])?.first
-                    question = q?["title"] as? String ?? q?["question"] as? String ?? "请回到 Codex 查看并处理请求。"
+                    let prompts = (item["questions"] as? [Object] ?? []).compactMap {
+                        ($0["title"] as? String ?? $0["question"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines)
+                    }.filter { !$0.isEmpty }
+                    question = prompts.joined(separator:"\n")
+                    if question.isEmpty {
+                        let approval = ["requestApproval","exec_approval_request","apply_patch_approval_request"].contains(type)
+                        question = approval ? "请回到 Codex 原会话查看审批请求。" : "请回到 Codex 原会话回复待确认的问题。"
+                    }
                 } else {
                     question = ""
                 }
@@ -327,6 +333,9 @@ final class StudioData {
                 "artifact": activity.artifact || activity.detail.contains("](sandbox:/") ||
                     (activity.detail.contains("](/") && activity.detail.contains("/outputs/"))
             ]
+            if stateInfo.name=="help" && !activity.question.isEmpty {
+                payload["question"] = clean(activity.question,1500)
+            }
             if stateInfo.name=="done" {
                 var number:Int?
                 if let db=history, let turnID=turn.first {

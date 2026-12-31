@@ -3,6 +3,7 @@ import AppKit
 import WebKit
 
 private let corners: CGFloat = 17
+private let preferenceLimits = ["workspace":512*1024,"viewState":8*1024]
 final class StudioWindow: NSWindow {
     var miniature = false
     var tap: ((NSPoint) -> Void)?
@@ -57,7 +58,7 @@ final class StudioWindow: NSWindow {
             let top = frame.height - p.y
             // 顶部可拖动区域避开完整的四组灯色和右侧按钮。
             let margin:CGFloat = frame.width>1000 ? 296 : 222
-            let inGrip = abs(p.x-frame.width/2)>margin && p.x<frame.width-249
+            let inGrip = abs(p.x-frame.width/2)>margin && p.x<frame.width-355
             if top < 12 || (top < 72 && inGrip) {
                 performDrag(with:event)
                 return
@@ -96,7 +97,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
     var expandedFrame = NSRect.zero
     var petFrame = NSRect.zero
     private lazy var employeeSeats=UserDefaults.standard.dictionary(forKey:"employeeSeats") as? [String:Int] ?? [:]
-    private var petSize=NSSize(width:244,height:322)
+    private var petSize=NSSize(width:300,height:322)
     private lazy var employeeNames=UserDefaults.standard.dictionary(forKey:"employeeNames") as? [String:String] ?? [:]
     var timer: Timer?
     var ready=false, loading=false
@@ -144,6 +145,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         win.isRestorable=false;win.animationBehavior = .none
         let config=WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        // 桌宠通过原生点击转发，后台任务变更也能播放提示音。
+        config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(self,name:"studio")
         config.preferences.javaScriptCanOpenWindowsAutomatically=false
         let v=StudioView(frame:NSRect(origin:.zero,size:frame.size),configuration:config)
@@ -177,7 +180,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
     }
     private func updatePetSize(_ rows:Int) {
         guard (0...4).contains(rows) else{return}
-        let size=rows==0 ? NSSize(width:148,height:153) : NSSize(width:244,height:CGFloat(rows*70+42))
+        let size=rows==0 ? NSSize(width:148,height:153) : NSSize(width:300,height:CGFloat(rows*70+42))
         guard size != petSize else{return}
         let before=window.miniature ? window.frame : petFrame
         petSize=size
@@ -460,6 +463,13 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         guard message.frameInfo.isMainFrame,let body=message.body as? [String:Any],let name=body["action"] as? String else{return}
         // 演示只允许窗口操作，所有本机数据、权限请求和发送入口都关闭。
         if isPreview && !["ready","fault","mini","expand","petRows"].contains(name) {return}
+        // 用 JSON 数据保留可空字段，工作间与视角只写入本应用偏好。
+        if let limit=preferenceLimits[name] {
+            guard let value=body["value"] as? [String:Any], JSONSerialization.isValidJSONObject(value),
+                  let data=try? JSONSerialization.data(withJSONObject:value),data.count<=limit else{return}
+            UserDefaults.standard.set(data,forKey:name+"V1")
+            return
+        }
         switch name {
         case "ready":
             ready=true;sentRevision = -1
@@ -574,6 +584,14 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
                 payload["names"]=self.employeeNames
                 payload["seats"]=self.employeeSeats
                 payload["choices"]=self.prefs.filter{self.validIDs.contains($0.key)}
+                // 只在页面首次同步时恢复，后续轮询不覆盖正在操作的界面。
+                if self.sentRevision == -1 {
+                    for (name,limit) in preferenceLimits {
+                        guard let data=UserDefaults.standard.data(forKey:name+"V1"),data.count<=limit,
+                              let value=try? JSONSerialization.jsonObject(with:data) as? [String:Any] else{continue}
+                        payload[name]=value
+                    }
+                }
                 self.web.callAsyncJavaScript("window.studio.receive(data)",arguments:["data":payload],in:nil,in:.page){result in
                     if case .success = result { self.sentRevision=revision }
                 }
