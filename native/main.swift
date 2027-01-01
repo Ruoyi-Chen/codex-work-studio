@@ -6,6 +6,7 @@ private let corners: CGFloat = 17
 private let preferenceLimits = ["workspace":512*1024,"viewState":8*1024]
 final class StudioWindow: NSWindow {
     var miniature = false
+    var press: ((NSPoint) -> Void)?
     var tap: ((NSPoint) -> Void)?
     var popup: ((NSEvent)->Void)?
     var minimize: (()->Void)?
@@ -27,6 +28,7 @@ final class StudioWindow: NSWindow {
                     pressedPoint=nil;dragStart=nil;return
                 }
                 pressedPoint = NSPoint(x:point.x,y:frame.height-point.y)
+                if let point=pressedPoint {press?(point)}
                 dragStart = NSEvent.mouseLocation
                 dragged = false
                 return
@@ -135,7 +137,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         window=win; win.isReleasedWhenClosed=false; win.delegate=self
         win.title="Codex 工作室"
         win.minimize = { [weak self] in self?.compact() }
-        win.tap = { [weak self] point in self?.tapMini(point) }
+        win.press = { [weak self] point in self?.petEvent(point,pressed:true) }
+        win.tap = { [weak self] point in self?.petEvent(point,pressed:false) }
         win.popup = { [weak self] event in
             guard let menu=self?.floating.menu, let view=self?.web else{return}
             NSMenu.popUpContextMenu(menu,with:event,for:view)
@@ -191,10 +194,13 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             petFrame=window.frame
         }
     }
-    private func tapMini(_ point:NSPoint) {
-        guard ready else {expand();return}
-        web.callAsyncJavaScript("window.studio.tapPet(x,y)",arguments:["x":Double(point.x),"y":Double(point.y)],in:nil,in:.page) { [weak self] result in
-            if case .failure = result, let self=self, self.window.miniature {self.expand()}
+    private func petEvent(_ point:NSPoint,pressed:Bool) {
+        guard ready else {return}
+        let code=pressed ? "window.studio.pressPet(x,y)" : "window.studio.tapPet(x,y)"
+        web.callAsyncJavaScript(code,arguments:["x":Double(point.x),"y":Double(point.y)],in:nil,in:.page) { [weak self] result in
+            if case .failure = result, let self=self, self.window.miniature {
+                self.web.evaluateJavaScript("window.studio?.failed()")
+            }
         }
     }
     @objc func screenChanged(){
@@ -317,7 +323,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         item.menu=menu
     }
     @objc func expand() { enter("") }
-    private func enter(_ target:String) {
+    private func enter(_ target:String,personOnly:Bool=false) {
         cancelFocusCheck()
         if window.miniature {
             petFrame=window.frame
@@ -325,7 +331,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
                 expandedFrame.origin=NSPoint(x:current.midX-expandedFrame.width/2,y:current.midY-expandedFrame.height/2)
             }
             present(false)
-            if ready {web.callAsyncJavaScript("window.studio.mini(false,false,target)",arguments:["target":target],in:nil,in:.page){ _ in }}
+            if ready {
+                web.callAsyncJavaScript("window.studio.mini(false,false,target,personOnly)",
+                    arguments:["target":target,"personOnly":personOnly],in:nil,in:.page){ _ in }
+            }
         }
         NSApp.activate(ignoringOtherApps:true)
         window.makeKeyAndOrderFront(nil)
@@ -462,7 +471,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         guard message.frameInfo.isMainFrame,let body=message.body as? [String:Any],let name=body["action"] as? String else{return}
         // 演示只允许窗口操作，所有本机数据、权限请求和发送入口都关闭。
-        if isPreview && !["ready","fault","mini","expand","petRows"].contains(name) {return}
+        if isPreview && !["ready","fault","mini","expand","visit","petRows"].contains(name) {return}
         // 用 JSON 数据保留可空字段，工作间与视角只写入本应用偏好。
         if let limit=preferenceLimits[name] {
             guard let value=body["value"] as? [String:Any], JSONSerialization.isValidJSONObject(value),
@@ -479,6 +488,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         case "fault":
             if window.miniature{expand()}
         case "mini":compact()
+        case "visit":
+            guard window.miniature,let id=body["value"] as? String else{return}
+            guard isPreview || admitted(id) else{web.evaluateJavaScript("window.studio.failed()");return}
+            enter(id,personOnly:true)
         case "expand":
             guard window.miniature else {return}
             let id=body["value"] as? String ?? ""
@@ -558,11 +571,13 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             prefs=prefs.filter{$0.value=="fired"}
             UserDefaults.standard.set(prefs,forKey:"choices")
         case "open":
-            if let id=body["value"] as? String,validIDs.contains(id),UUID(uuidString:id) != nil,
-               let url=URL(string:"codex://threads/"+id) {
-                if NSWorkspace.shared.open(url) { compact() }
-                else {web.evaluateJavaScript("window.studio.failed()")}
+            // Keep the pet compact. Only an existing local thread UUID can be routed to Codex.
+            guard let id=body["value"] as? String,admitted(id),
+                  let url=URL(string:"codex://threads/"+id),NSWorkspace.shared.open(url) else {
+                web.evaluateJavaScript("window.studio.failed()")
+                return
             }
+            if !window.miniature {compact()}
         default:break
         }
     }

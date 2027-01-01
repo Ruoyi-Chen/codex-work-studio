@@ -12,7 +12,7 @@
   <canvas id="sky" aria-hidden="true"></canvas>
   <div id="shade"></div>
 </div>
-<canvas id="scene" tabindex="-1" aria-label="三维工作室，可点门串门，点工位查看任务，拖动平移，滚轮缩放"></canvas>
+<canvas id="scene" tabindex="-1" aria-label="三维工作室，点小人看动画，点工牌打开 Codex，点电脑查看对话，拖动平移，滚轮缩放"></canvas>
 <div id="hud">
   <div id="doors"></div>
   <div id="tags"></div>
@@ -179,6 +179,7 @@
 </div>
 <div id="pet" role="group" aria-label="工作室桌宠">
   <div id="petRows"></div>
+  <div id="petError" role="status" hidden>无法打开原会话，请检查 Codex</div>
   <div id="petFoot">
     <button id="petHome" aria-label="进入工作室"><span data-sprite="pip"></span><b>工作室</b></button>
     <span id="counts"></span>

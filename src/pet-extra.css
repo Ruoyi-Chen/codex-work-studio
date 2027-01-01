@@ -1,5 +1,12 @@
 /* 三行工牌保持原有的桌宠高度、人物基线及热区。 */
 body.mini #pet:not(.solo){width:min(100vw,300px)}
+.petRow:not(.emptyPet){position:relative;align-items:center;cursor:default}
+.petAvatar{position:absolute;inset:0 auto 0 0;width:81px;border-radius:10px;outline-offset:-3px}
+.petAvatar:hover,.petAvatar:focus-visible{background:#fff5a41a;box-shadow:inset 0 0 0 2px #fff4b18a}
+button.petTag{align-items:stretch;text-align:left;outline-offset:-3px}
+button.petTag:before,button.petTag:after{pointer-events:none}
+.petRow:hover button.petTag:not(:hover){transform:none;background:#fff9e9;box-shadow:0 2px #20394a,0 4px 0 #172e4840,inset 0 -2px #ebdfc8,inset 0 2px #fffefd}
+.petRow:hover button.petTag:not(:hover):after{border-right-color:#fff9e9}
 .petTag.withBrief{padding:3px 7px 5px 9px;gap:0}
 .petTag.withBrief .petStatus{height:16px;flex:none}
 .petTag.withBrief .petName{font-size:12px;line-height:16px}

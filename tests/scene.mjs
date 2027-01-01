@@ -28,8 +28,8 @@ try{
   await page.evaluate(groups=>{
     const ok=(condition,description)=>{if(!condition)throw Error(description)}
     window.requestAnimationFrame=()=>0
-    const arrivals=[]
-    const s=new SceneTest.Stage(document.querySelector('canvas'),[],()=>{},()=>{},i=>arrivals.push(i),()=>{})
+    const arrivals=[],people=[],desks=[]
+    const s=new SceneTest.Stage(document.querySelector('canvas'),[],i=>desks.push(i),()=>{},i=>arrivals.push(i),()=>{},i=>people.push(i))
     const at=()=>s.floor.locate(s.boss.root.position)
     const valid=()=>at().nav.ok(s.boss.root.position)
     const team=Array.from({length:21},(_,i)=>({id:'test'+i,avatar:i%12,status:'working'}))
@@ -74,10 +74,36 @@ try{
     set(groups)
     jsAdvance(14)
     ok(arrivals.length===2&&arrivals[1]===20&&valid(),'track reassigned target')
+    const click=p=>{
+      const [clientX,clientY]=s.project(p)
+      s.act({clientX,clientY},true)
+    }
+    const head=seat=>seat.body.head.getWorldPosition(s.boss.root.position.clone())
+    for(const room of s.floor.rooms){
+      s.jumpRoom(room.i);s.tick(.05)
+      for(const {i,x,z} of room.seats){
+        click(head(s.seats[i]))
+        ok(people.length===i+1&&people[i]===i&&desks.length===i,'person target '+i)
+        click(s.boss.root.position.clone().set(x+1.04,1.92,z+1.77))
+        ok(desks.length===i+1&&desks[i]===i&&people.length===i+1,'monitor target '+i)
+        const visit=s.floor.seats[i].visit
+        ok(s.showPerson(i)&&s.roomFocus===room.i&&s.focus===-1&&valid()&&
+          s.boss.root.position.x===visit.x&&s.boss.root.position.z===visit.z,'show animation in room '+i)
+      }
+    }
+    s.jumpRoom(0)
+    const roamer=s.seats[0]
+    roamer.data.status='done';s.tick(.1);s.clock+=8
+    for(let i=0;i<40&&roamer.activity!=='water';i++)s.tick(.15)
+    ok(roamer.away&&roamer.activity==='water','employee has left the desk')
+    click(head(roamer))
+    ok(people.length===22&&people.at(-1)===0&&desks.length===21,'roaming employee target')
+    s.showPerson(0);s.tick(.15)
+    ok(roamer.activity==='water'&&s.focus===-1&&s.roomFocus===0&&arrivals.length===2,'animation continues without opening chat')
     s.jumpRoom(3)
     set([],[])
     ok(s.floor.rooms.length===1&&s.roomFocus===null&&s.focus===-1&&valid(),'missing room falls back safely')
-    ok(!s.jumpRoom(72)&&!s.jumpSeat(9)&&!s.restore({...saved,pan:[0,0,null]}),'reject invalid state')
+    ok(!s.jumpRoom(72)&&!s.jumpSeat(9)&&!s.showPerson(9)&&!s.restore({...saved,pan:[0,0,null]}),'reject invalid state')
   },groups)
-  console.log('Grouped rooms, safe routes, live reassignment, mini and cold camera restoration passed.')
+  console.log('Grouped rooms, safe routes, reassignment, restoration, moving employee and monitor targets passed.')
 }finally{await browser.close()}

@@ -95,3 +95,7 @@ body.closeup #roomNav{display:none}
 #groupForm>div{display:flex;gap:19px;align-items:center}
 #groupForm .btn{height:34px}
 @media(max-width:925px){.boardBody{grid-template-columns:154px 1fr}#categoryHeading,#statusTabs{padding-left:14px;padding-right:14px}#statusTabs button{font-size:12px;gap:3px}#jobs{padding:0 13px}#statusTabs{gap:10px}.job{gap:8px}.jobTools{width:108px}#categoryName{font-size:15px}}
+.jobHead svg{width:12px;height:12px;color:#1b746c;align-self:center}
+#peek .threadHint{margin:7px 0 0;color:#176d66;font-weight:650}
+#petError{position:absolute;bottom:4px;left:4px;right:4px;z-index:2;pointer-events:none;color:white;text-align:center;background:#893d35;border-radius:8px;font-size:12px;line-height:32px}
+body .tag.watching b{background:#ffe78b;border-color:#16394b;box-shadow:0 2px #20394a,0 0 0 3px #ffbd39,inset 0 -2px #f4c85e}

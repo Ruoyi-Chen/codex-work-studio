@@ -8,7 +8,7 @@ const el=(name,text='',cls='')=>{
   return node
 }
 
-export function board({lamp,age,toast,change,goSeat,goRoom}){
+export function board({lamp,age,toast,change,goSeat,goRoom,openThread}){
   const cover=$('boardCover'),editor=$('groupEditor'),jobs=$('jobs')
   let groups,staff=[],rooms=[],category='',status='',editing='',last='',pendingDelete=false
   function hide(){
@@ -80,12 +80,16 @@ export function board({lamp,age,toast,change,goSeat,goRoom}){
     const head=el('span','','jobHead')
     const {title,now,need}=t.brief
     head.append(lamp(key),el('strong',title))
+    if(openThread)head.append(icon('jump'))
     const meta=el('span',lampLabel(key)+' · '+t.nickname+' · '+age(t.updated),'jobMeta')
     open.append(head,meta)
     if(now&&now!==title)open.append(el('span',now,'summary'))
     if(need)open.append(el('span','等你处理　'+need,'need'))
-    open.title=[title,need,now,'点击直达工位'].filter(Boolean).join('\n')
-    open.onclick=()=>{hide();goSeat(t.id)}
+    open.title=[title,need,now,openThread?'在 Codex 打开会话':'点击直达工位'].filter(Boolean).join('\n')
+    open.onclick=()=>{
+      if(openThread){openThread(t.id);return}
+      hide();goSeat(t.id)
+    }
     const tools=el('div','','jobTools')
     const move=el('select','','changeRoom')
     move.setAttribute('aria-label','分配工作间 · '+title)
@@ -194,7 +198,7 @@ export function audioControls(sound,save){
   $('playHelp').onclick=()=>sound.play('help',true)
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('#soundBox'))close()},true)
   document.addEventListener('click',e=>{
-    if(e.target.closest('button')&&!e.target.closest('#soundBox,.doorSign,#roomLinks,.visitRoom,.jobOpen,.petRow,#petHome,#sendChat,#mic,#listening,#returnPip,.tag,.activity'))sound.play('tap')
+    if(e.target.closest('button')&&!e.target.closest('#soundBox,.doorSign,#roomLinks,.visitRoom,.jobOpen,.row .name,#jump,.petRow,#petHome,#sendChat,#mic,#listening,#returnPip,.tag,.activity'))sound.play('tap')
   },true)
   refresh()
   return {close,refresh}

@@ -19,7 +19,7 @@ const inject=async payload=>page.evaluate(data=>window.studio.receive(data),payl
 await inject({threads})
 await page.waitForFunction(()=>window.studio.state.entry>2.3)
 const select=async n=>{
-  await page.locator('.tag').nth(n).click()
+  await page.keyboard.press(String(n+1))
   await page.waitForFunction(i=>window.studio.state.focus===i,n,{timeout:17000})
 }
 await select(0)

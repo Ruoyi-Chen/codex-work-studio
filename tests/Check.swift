@@ -39,7 +39,7 @@ extension Studio {
               await check(()=>window.studio?.state.ready&&window.studio.state.entry>2.3)
               if(window.studio.state.staff!==1) throw new Error("fixture mismatch")
               await check(()=>document.querySelector('.tag [data-signal=unread]')!==null)
-              document.querySelector(".tag").click()
+              window.dispatchEvent(new KeyboardEvent("keydown",{key:"1"}))
               await check(()=>document.querySelector("#messages table")!==null)
               const background=\(background ? "true":"false")
               if(background){

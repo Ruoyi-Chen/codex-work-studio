@@ -53,7 +53,7 @@ try{
   assert.equal(await lamp('.tag:nth-child(3)'),'unread')
   assert.equal(await page.locator('.petRow.unread .petStatus b').textContent(),'已完成')
   assert.equal(await page.locator('.petRow.done .petStatus b').textContent(),'已完成')
-  await click('.tag:nth-child(3)')
+  await page.keyboard.press('3')
   await page.waitForFunction(()=>studio.state.focus===2,undefined,{timeout:15000})
   assert.equal(await lamp('#badge'),'unread')
   await page.evaluate(id=>studio.history({id,error:'正在重试'}),id)

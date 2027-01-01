@@ -38,9 +38,9 @@ extension Studio {
             print("Failed",label,"app active",NSApp.isActive,"key",w.isKeyWindow,"mini",w.miniature,"frame",w.frame)
             throw NSError(domain:"FocusCheck",code:1)
         }
-        func clickPet(home:Bool=false,next:Bool=false,external:Bool=false) {
+        func clickPet(home:Bool=false,next:Bool=false,external:Bool=false,avatar:Bool=false) {
             for kind in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
-                let e=NSEvent.mouseEvent(with:kind,location:external ? NSPoint(x:-8,y:-11) : NSPoint(x:next ? 286 : (home ? 31 : 112),y:(home || next) ? 20 : w.frame.height-35),modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:w.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)!
+                let e=NSEvent.mouseEvent(with:kind,location:external ? NSPoint(x:-8,y:-11) : NSPoint(x:next ? 286 : (home || avatar ? 31 : 112),y:(home || next) ? 20 : w.frame.height-35),modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:w.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)!
                 w.sendEvent(e)
             }
         }
@@ -100,6 +100,12 @@ extension Studio {
         clickPet(home:true)
         try await pause(520)
         try await check("home resumes conversation",false,expr:"studio.state.focus===0 && !document.querySelector('#panel').hidden")
+        _=try await js("document.getElementById('shrink').click()")
+        try await check("same person before visit",true,expr:"studio.state.selected")
+        clickPet(avatar:true)
+        try await check("avatar opens animation only",false,expr:"studio.state.roomFocus===0 && studio.state.watching && !studio.state.selected && document.querySelector('#panel').hidden")
+        try await pause(700)
+        try await check("no delayed chat",false,expr:"studio.state.focus===-1 && document.querySelector('#panel').hidden")
     }
 
     func checkAutomaticPet(){

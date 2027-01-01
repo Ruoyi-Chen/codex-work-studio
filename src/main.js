@@ -37,7 +37,19 @@ function lamp(status){
   light.setAttribute('aria-label',light.title)
   light.style.setProperty('--glow',color.hue);light.style.setProperty('--dim',color.dim);return light
 }
-let toastTimer
+let toastTimer,petErrorTimer
+function failed(){
+  if(!stage.mini){toast('未能打开原会话，请检查 Codex 是否可用');return}
+  $('petError').hidden=false
+  clearTimeout(petErrorTimer)
+  petErrorTimer=setTimeout(()=>$('petError').hidden=true,2800)
+}
+function openThread(id){
+  if(!id||demo)return
+  hidePeek()
+  sound.play('tap')
+  send('open',id)
+}
 function toast(message,undo){
   $('toast').textContent=message;$('toast').hidden=false
   if(undo){
@@ -74,16 +86,18 @@ const directoryBook=directory(entries=>{
   }else send('employeeNames',entries)
 })
 const identities=new Map(),labels=[]
+let watching=''
 function prepareLabels(n){
   while(labels.length<n){
     const i=labels.length,tag=make('button','','tag')
-    tag.hidden=true;tag.onclick=()=>select(i)
+    tag.hidden=true
+    tag.onclick=()=>demo?select(i):openThread(deskData[i]?.id)
     tag.onpointerenter=()=>peek(i)
     tag.onpointerleave=hidePeek
     tag.onfocus=()=>peek(i)
     tag.onblur=hidePeek
     const activity=make('button','','activity')
-    activity.hidden=true;activity.onclick=tag.onclick
+    activity.hidden=true;activity.onclick=()=>watchPerson(deskData[i]?.id)
     activity.onpointerenter=()=>peek(i,activity)
     activity.onpointerleave=hidePeek
     tag.activity=activity
@@ -102,10 +116,10 @@ for(const id of states){
   $('filters').append(b)
 }
 sky()
-const stage=new Stage($('scene'),labels,select,ground,arrive,enterRoom)
+const stage=new Stage($('scene'),labels,select,ground,arrive,enterRoom,i=>watchPerson(deskData[i]?.id))
 const profile=portrait(stage,send,paint)
-const small=petList({stage,send,age,lamp,launch})
-const tasks=board({lamp,age,toast,goSeat,goRoom,change(){saveSettings();paint()}})
+const small=petList({stage,send,age,lamp,launch,visit,openThread:demo?null:openThread})
+const tasks=board({lamp,age,toast,goSeat,goRoom,openThread:demo?null:openThread,change(){saveSettings();paint()}})
 function showBoard(){
   profile.close();$('overlay').hidden=true;hidePeek()
   tasks.show()
@@ -122,6 +136,7 @@ function peek(i,anchor=labels[i]){
   box.replaceChildren(head,make('h3',title))
   if(now&&now!==title)box.append(make('p',now))
   if(need)box.append(make('p','等你处理　'+need,'need'))
+  if(!demo)box.append(make('small',anchor===labels[i]?'点击工牌，在 Codex 中打开会话 ↗':'点击查看工作间动画','threadHint'))
   box.hidden=false
   const r=anchor.getBoundingClientRect()
   const x=Math.max(12,Math.min(innerWidth-box.offsetWidth-12,r.left+r.width/2-box.offsetWidth/2))
@@ -136,6 +151,18 @@ function goSeat(id){
   selection=id;labels[i].classList.add('picked')
   stage.jumpSeat(i);sound.play('room')
 }
+// A portrait only moves the camera. It never requests chat history or marks a reply read.
+function watchPerson(id){
+  if(!id||stage.mini)return
+  reset()
+  if(filter){filter='';paint()}
+  const i=seated.findIndex(t=>t.id===id)
+  if(i<0||!stage.showPerson(i)){toast('该员工已离开当前名单');return}
+  watching=id
+  labels[i].classList.add('watching')
+  $('tips').textContent=seated[i].nickname+' · '+seated[i].roomName+' · '+(demo?'点击电脑查看对话':'点工牌打开 Codex，点电脑在这里聊')
+  sound.play('room');saveView()
+}
 function goRoom(key){
   reset()
   if(filter){filter='';paint()}
@@ -144,7 +171,7 @@ function goRoom(key){
 }
 function saveView(){
   if(!readyToSave||stage.mini||stage.entry<1.26||issue)return
-  const view={scene:stage.snapshot(),filter,id:arrived?selection:'',
+  const view={scene:stage.snapshot(),filter,id:arrived?selection:'',watching,
     large:arrived&&$('panel').classList.contains('large'),plan:arrived&&!$('progress').hidden}
   const signature=JSON.stringify(view)
   if(signature===lastView)return
@@ -161,6 +188,12 @@ function restoreView(){
     if(savedView.large)$('expandChat').click()
     if(savedView.plan)$('planButton').click()
     if(stage.mini)pausedChat=chat.pause()
+  }else if(savedView.watching&&index<0){
+    const i=seated.findIndex(t=>t.id===savedView.watching)
+    if(i>=0&&stage.floor.seats[i]?.room===stage.roomFocus){
+      watching=seated[i].id
+      labels[i].classList.add('watching')
+    }
   }
   savedView=null
 }
@@ -177,9 +210,9 @@ function age(timestamp){
 function reset(){
   hidePeek()
   const refilter=!!filter&&deskData.some(t=>t.id===selection&&lampKey(t)!==filter)
-  selection='';arrived=false
+  selection='';arrived=false;watching=''
   stage.reset()
-  chat.close();labels.forEach(b=>b.classList.remove('picked'))
+  chat.close();labels.forEach(b=>b.classList.remove('picked','watching'))
   $('tips').textContent='点门串门，点工位查看任务'
   if(refilter)paint()
 }
@@ -214,6 +247,11 @@ function paint(){
   deskData=seated=visible.seats
   prepareLabels(seated.length)
   stage.setData(seated,staff[0],visible.rooms)
+  if(watching){
+    const i=seated.findIndex(t=>t.id===watching)
+    if(i<0)watching=''
+    else if(stage.roomFocus!==stage.floor.seats[i]?.room)stage.showPerson(i)
+  }
   if(selection){
     const i=seated.findIndex(t=>t.id===selection)
     if(i<0)reset()
@@ -247,7 +285,8 @@ function paint(){
     const inner=make('b')
     inner.append(lamp(lampKey(t)),make('strong',t.nickname,'nickname'),make('span',t.brief.title))
     tag.replaceChildren(inner)
-    tag.setAttribute('aria-label',[t.nickname,t.roomName,t.brief.title,lampLabel(lampKey(t)),t.brief.need||t.brief.now].join(' · '))
+    tag.setAttribute('aria-label',[demo?'查看演示对话':'在 Codex 打开会话',t.nickname,t.roomName,t.brief.title,lampLabel(lampKey(t)),t.brief.need||t.brief.now].join(' · '))
+    tag.classList.toggle('watching',watching===t.id)
     tag.classList.toggle('picked',selection===t.id)
   })
   const compact=staff.slice().sort((a,b)=>statusPriority[a.status]-statusPriority[b.status]||
@@ -320,8 +359,12 @@ function roster(){
       name.prepend(nick)
     }
     name.title=(t.nickname?t.nickname+' · ':'')+t.title
-    if(t.included)name.onclick=()=>{
-      $('overlay').hidden=true;goSeat(t.id)
+    if(t.included){
+      if(!demo)name.title='在 Codex 打开会话 · '+name.title
+      name.onclick=()=>{
+        if(!demo){openThread(t.id);return}
+        $('overlay').hidden=true;goSeat(t.id)
+      }
     }
     description.append(name,make('small',lampLabel(lampKey(t))+' · '+(t.roomName||t.why)+' · '+age(t.updated)))
     if(t.included&&(t.brief.need||t.brief.now))description.append(make('small',t.brief.need||t.brief.now,t.brief.need?'need':'summary'))
@@ -374,7 +417,7 @@ $('remove').onclick=()=>{
   toast('已开除，原 Codex 会话已保留',()=>setChoice(id,'in'))
 }
 $('back').onclick=reset
-$('jump').onclick=()=>{if(!demo&&selection)send('open',selection)}
+$('jump').onclick=()=>openThread(selection)
 $('returnPip').onclick=()=>enterRoom(SUITE)
 $('home').onclick=reset
 $('in').onclick=()=>stage.changeZoom(1.2)
@@ -382,7 +425,7 @@ $('out').onclick=()=>stage.changeZoom(1/1.2)
 let pausedChat=null,composing=false,compositionEnded=-Infinity
 document.addEventListener('compositionstart',()=>{composing=true})
 document.addEventListener('compositionend',()=>{composing=false;compositionEnded=performance.now()})
-function mini(small,automatic=false,target=''){
+function mini(small,automatic=false,target='',personOnly=false){
   if(stage.mini===small)return
   audio.close();profile.close();hidePeek()
   if(small){
@@ -394,6 +437,7 @@ function mini(small,automatic=false,target=''){
     paint()
     return
   }
+  $('petError').hidden=true
   document.body.classList.remove('mini')
   const saved=pausedChat
   pausedChat=null
@@ -403,7 +447,9 @@ function mini(small,automatic=false,target=''){
     if(tasks.visible)tasks.hide()
     $('overlay').hidden=true
   }
-  if(direct&&(!saved||target!==saved.id)){
+  if(direct&&personOnly){
+    watchPerson(target)
+  }else if(direct&&(!saved||target!==saved.id)){
     goSeat(target)
   }else{
     paint()
@@ -414,6 +460,7 @@ function mini(small,automatic=false,target=''){
 }
 function shrink(){if(bridge)send('mini');else mini(true)}
 $('shrink').onclick=shrink
+function visit(id){if(bridge)send('visit',id);else mini(false,false,id,true)}
 function launch(target=''){if(bridge)send('expand',target);else mini(false,false,target)}
 window.onkeydown=e=>{
   if(stage.mini||e.isComposing||e.keyCode===229)return
@@ -463,7 +510,7 @@ window.studio={
     readyToSave=!issue
     sound.update(list.filter(t=>t.included),issue)
   },
-  mini,showRoster,tapPet:small.tap,history:chat.history,
+  mini,showRoster,pressPet:small.press,tapPet:small.tap,history:chat.history,
   receipt(value){
     chat.receive(value)
     if(value.state==='queued')sound.play('sent')
@@ -471,8 +518,8 @@ window.studio={
   media:chat.input.media,voice:chat.input.voice,
   get composing(){return composing||performance.now()-compositionEnded<240},
   linkError:()=>toast('链接无法打开，请在原会话查看'),
-  failed:()=>toast('未能打开 Codex，请在应用中查看'),
-  get state(){return {count:list.length,staff:list.filter(t=>t.included).length,mini:stage.mini,appearance:stage.asPip?'pip':'team',petPage:small.index,petPages:small.count,portrait:!!stage.showingPip,rooms:stage.floor.rooms.length,roomFocus:stage.roomFocus,focus:stage.focus,selected:!!selection,entry:stage.entry,ready:loaded,drawCalls:stage.renderer.info.render.calls}}
+  failed,
+  get state(){return {count:list.length,staff:list.filter(t=>t.included).length,mini:stage.mini,appearance:stage.asPip?'pip':'team',petPage:small.index,petPages:small.count,portrait:!!stage.showingPip,rooms:stage.floor.rooms.length,roomFocus:stage.roomFocus,focus:stage.focus,watching:!!watching,selected:!!selection,entry:stage.entry,ready:loaded,drawCalls:stage.renderer.info.render.calls}}
 }
 if(demo){
   try{directoryBook.load(JSON.parse(localStorage.getItem('demoNames')))}catch{}

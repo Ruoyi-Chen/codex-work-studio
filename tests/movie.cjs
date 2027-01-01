@@ -48,7 +48,7 @@ for(let frame=0;frame<888;frame++){
    if(frame===311)target(9,'.tag:nth-child(2)')
    if(frame===450)target(13,'#back')
    if(frame===556)target(19,'#petNext')
-   if(frame===615)target(22,'.petRow.unread')
+   if(frame===615)target(22,'.petRow.unread .petTag')
    if(frame===785)target(26,'#shrink')
    const j=pts.findIndex(p=>p[0]>t)
    const [a,x1,y1]=pts[j-1],[b,x2,y2]=pts[j],v=ease((t-a)/(b-a))
@@ -60,7 +60,7 @@ for(let frame=0;frame<888;frame++){
    if(frame===478)el('back').click()
    if(frame===509)el('shrink').click()
    if(frame===598)el('petNext').click()
-   if(frame===643)document.querySelector('.petRow.unread').click()
+   if(frame===643)document.querySelector('.petRow.unread .petTag').click()
    if(frame===818)el('shrink').click()
    if(frame===860&&!document.querySelector('.petRow.done[data-id=test3]'))throw new Error('Unread reply not displayed')
    s.hover=frame>321&&frame<333?1:-1

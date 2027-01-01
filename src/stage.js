@@ -19,7 +19,7 @@ const $=id=>document.getElementById(id)
 const roomPoint=r=>r.nav.onFloor(r.i===SUITE?{x:0,z:rear+4.9}:r.i===HALL?{x:0,z:rear-1.07}:{x:r.cx-r.side*5.73,z:r.cz+.67})
 
 export class Stage{
-  constructor(canvas,labels,onSelect,onGround,onArrive,onRoom) {
+  constructor(canvas,labels,onSelect,onGround,onArrive,onRoom,onPerson=onSelect) {
     this.labels=labels;this.onArrive=onArrive;this.onRoom=onRoom
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'low-power'})
     const r=this.renderer
@@ -56,6 +56,7 @@ export class Stage{
       const hit=this.hit(e.clientX,e.clientY)
       if(click){
         if(hit.door!=null)this.useDoor(hit.door)
+        else if(hit.person)onPerson(hit.idx)
         else if(hit.idx>=0)onSelect(hit.idx)
         else if(hit.floor)onGround(hit.floor)
       }
@@ -156,7 +157,8 @@ export class Stage{
       }
       Object.assign(s,{x,z,room})
       s.root.position.set(x,0,z)
-      s.boxes=[hitBox(x,1.28,z+1.26,4.46,2.54,1.9),hitBox(x-.39,1.36,z,1.72,2.78,1.32)]
+      // 粗选包含椅子、桌面和整块显示器。第二个包围盒由 life 跟随员工的实际位置更新。
+      s.boxes=[hitBox(x,1.33,z+.66,4.56,2.68,3.37),hitBox(x-.53,1.4,z,1.72,2.8,1.38)]
       s.life=null
     })
     return true
@@ -164,7 +166,7 @@ export class Stage{
   hit(x,y){
     this.cast.setFromCamera({x:x/this.width*2-1,y:1-y/this.height*2},this.cam)
     const ray=this.cast.ray,pt=new T.Vector3()
-    let idx=-1,door=null,best=Infinity
+    let idx=-1,door=null,best=Infinity,person=false
     for(const data of [this.floor.suite,...this.floor.rooms]){
       const m=data.i===SUITE?this.suite:this.rooms[data.i]
       if(ray.intersectBox(m.box,pt)){
@@ -172,15 +174,28 @@ export class Stage{
         if(d<best){best=d;door=data.i}
       }
     }
+    // 在候选模型中只取最前方的实体表面，避免点到人物时被桌面包围盒拦截。
+    // 阴影、灯晕及动作切换时隐藏的道具不接收点击。
+    const bounds=new T.Box3(),hits=[]
+    const pick=(root,i,isPerson)=>{
+      root.traverseVisible(node=>{
+        if(!node.isMesh||node.material.transparent)return
+        node.raycast(this.cast,hits)
+      })
+      for(const h of hits){
+        if(h.distance>=best)continue
+        best=h.distance;idx=i;person=isPerson;door=null
+      }
+      hits.length=0
+    }
     for(const seat of this.seats){
       if(!seat.data)continue
-      for(const box of seat.boxes)if(ray.intersectBox(box,pt)){
-        const d=ray.origin.distanceTo(pt)
-        if(d<best){best=d;idx=seat.i;door=null}
-      }
+      if(ray.intersectsBox(seat.boxes[0]))pick(seat.table.root,seat.i,false)
+      if(ray.intersectsBox(bounds.copy(seat.boxes[1]).expandByScalar(1.2)))pick(seat.body.root,seat.i,true)
     }
+    if(idx>=0)pick(this.boss.root,-1,false)
     const point=ray.intersectPlane(this.ground,new T.Vector3())
-    return {idx,door,floor:point&&this.floor.target(point)}
+    return {idx,person,door,floor:point&&this.floor.target(point)}
   }
   enter(){
     this.mini=false;this.reset()
@@ -232,6 +247,14 @@ export class Stage{
     this.place(roomPoint(r))
     this.roomFocus=i
     this.finish()
+    return true
+  }
+  showPerson(i){
+    const seat=this.floor.seats[i]
+    if(!seat)return false
+    // 保持房间视角。不开聊天面板，也不把正在休息的员工强制召回座位。
+    this.place(seat.visit,-.46)
+    this.roomFocus=seat.room
     return true
   }
   jumpSeat(i){

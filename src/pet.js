@@ -17,7 +17,7 @@ export function slices(staff){
     return staff.slice(start,start+size+Number(i<extra))
   })
 }
-export function petList({stage,send,launch,age,lamp}){
+export function petList({stage,send,launch,visit=launch,openThread,age,lamp}){
   let groups=[[]],index=0,layout='',pinned='',issue='',ready=false
   const rows=$('petRows'),container=$('pet'),pages=$('petPages')
   function paint(){
@@ -43,15 +43,23 @@ export function petList({stage,send,launch,age,lamp}){
     }
     if(!solo)for(const {t,title,now,need} of cards){
       const key=lampKey(t),status=statuses[key]
-      const row=text('button','petRow '+key)
+      const row=text('div','petRow '+key)
       row.dataset.id=t.id
+      row.setAttribute('role','group')
       const meta=[t.nickname,t.roomName,lampLabel(key)].filter(Boolean).join(' · ')
       row.title=[meta,title,need,now!==title&&now].filter(Boolean).join('\n')
       row.setAttribute('aria-label',row.title)
-      const tag=text('span','petTag')
+      const avatar=text('button','petAvatar')
+      avatar.title='查看 '+t.nickname+' 的工作间动画\n'+title
+      avatar.setAttribute('aria-label',avatar.title)
+      avatar.onclick=()=>visit(t.id)
+      const tag=text('button','petTag')
+      tag.title=(openThread?'在 Codex 打开原会话':'查看演示任务')+'\n'+row.title
+      tag.setAttribute('aria-label',tag.title)
+      tag.onclick=()=>openThread?openThread(t.id):launch(t.id)
       const state=text('span','petStatus')
       const steps=t.steps||[],done=steps.filter(s=>s.status==='completed').length
-      const caption=t.id===pinned?'继续对话':steps.length&&t.status==='working'?done+' / '+steps.length:
+      const caption=t.id===pinned?(openThread?'原会话 ↗':'继续对话'):steps.length&&t.status==='working'?done+' / '+steps.length:
         t.status==='done'?age(t.updated).replace(/ /g,''):t.status==='help'?'查看':''
       state.append(text('strong','petName',t.nickname))
       if(t.roomName)state.append(text('span','petRoom',t.roomName))
@@ -68,8 +76,7 @@ export function petList({stage,send,launch,age,lamp}){
         tag.classList.add('withBrief')
         tag.append(text('span','petBrief',summary))
       }
-      row.append(tag)
-      row.onclick=()=>launch(t.id)
+      row.append(avatar,tag)
       rows.append(row)
     }
     $('petPage').textContent=(index+1)+' / '+groups.length
@@ -94,7 +101,9 @@ export function petList({stage,send,launch,age,lamp}){
   $('petPrev').onclick=()=>turn(-1)
   $('petNext').onclick=()=>turn(1)
   $('petHome').onclick=()=>launch('office')
-  container.onclick=e=>{if(!e.target.closest('button'))launch('')}
+  container.onclick=e=>{
+    if((stage.asPip&&!e.target.closest('button'))||(!openThread&&e.target===container))launch('')
+  }
   let scroll=0,last=0
   container.onwheel=e=>{
     e.preventDefault()
@@ -102,13 +111,22 @@ export function petList({stage,send,launch,age,lamp}){
     scroll+=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY
     if(Math.abs(scroll)>22){turn(Math.sign(scroll));scroll=0;last=performance.now()}
   }
-  function tap(x,y){
-    if(!stage.mini||x<0||y<0||x>=innerWidth||y>=innerHeight)return
+  // Pin the target on mouse-down. A status refresh can reorder the rows before
+  // mouse-up. Dragging never dispatches a tap, and the next press replaces it.
+  let pressed
+  function target(x,y){
+    if(!stage.mini||x<0||y<0||x>=innerWidth||y>=innerHeight)return null
+    if(stage.asPip)return ()=>launch('')
     const button=document.elementFromPoint(x,y)?.closest('#pet button')
-    if(button)button.click()
-    else launch('')
+    return button?()=>button.click():null
   }
-  return {update,tap,paint,get index(){return index},get count(){return groups.length}}
+  function press(x,y){pressed=target(x,y)}
+  function tap(x,y){
+    const action=pressed===undefined?target(x,y):pressed
+    pressed=undefined
+    if(stage.mini)action?.()
+  }
+  return {update,press,tap,paint,get index(){return index},get count(){return groups.length}}
 }
 
 // 桌面工位用短桌和侧屏，给敲键盘的双手留出空间。

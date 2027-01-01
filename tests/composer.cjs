@@ -14,7 +14,7 @@ const a='00000000-0000-7000-8000-000000000001',b='00000000-0000-7000-8000-000000
 const threads=[a,b].map((id,i)=>({id,status:'done',title:i?'整理活动照片':'编写自动化测试',updated:Date.now()/1000-20-i,actions:6,turns:3,model:'gpt-5.2',effort:'high',request:'编写测试'}))
 await page.evaluate(threads=>studio.receive({threads}),threads)
 const select=async i=>{
-  await page.locator('.tag').nth(i).click()
+  await page.keyboard.press(String(i+1))
   await page.waitForFunction(n=>studio.state.focus===n,i,{timeout:23000})
 }
 await page.waitForFunction(()=>window.studio.state.entry>2.5)

@@ -1,6 +1,6 @@
 {
   "name": "codex-voxel-studio",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "本地 Codex 会话的 macOS 体素桌宠",
   "main": "src/main.js",
   "directories": {
@@ -9,7 +9,7 @@
   "scripts": {
     "test": "node tests/identity.mjs && node tests/logic.mjs && node tests/groups.mjs && node tests/brief.mjs && node tests/sound.mjs && swiftc native/StudioData.swift tests/data/main.swift -o tests/data/read && tests/data/read",
     "build": "bash build.sh",
-    "test:ui": "node tests/interaction.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/chat.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/portrait.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/pet.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/composer.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/unread.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/scene.mjs && node tests/brief-pet.mjs && node tests/board.cjs && node tests/resume.cjs",
+    "test:ui": "node tests/interaction.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/chat.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/portrait.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/pet.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/composer.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/unread.cjs \"dist/Codex 工作室.app/Contents/Resources/index.html\" && node tests/scene.mjs && node tests/brief-pet.mjs && node tests/board.cjs && node tests/resume.cjs && node tests/navigation.cjs",
     "test:relay": "swiftc -swift-version 5 native/StudioData.swift native/Relay.swift native/Attachments.swift tests/relaySource/main.swift -o tests/relay && SWIFT_RELAY=1 node tests/loopback.cjs && BUSY=1 SWIFT_RELAY=1 node tests/loopback.cjs && RESUME=1 SWIFT_RELAY=1 node tests/loopback.cjs && MEDIA=1 SWIFT_RELAY=1 node tests/loopback.cjs",
     "test:focus": "QA=1 bash build.sh dist/Test.app && swiftc tests/FocusTarget.swift -o dist/FocusTarget && dist/Test.app/Contents/MacOS/CodexStudio --demo --check-auto",
     "test:mac": "QA=1 bash build.sh dist/Test.app && NATIVE=1 node tests/loopback.cjs && COLD=1 NATIVE=1 node tests/loopback.cjs",
